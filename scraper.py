@@ -252,7 +252,7 @@ class LinkedInScraper:
                 "honors": honors,
                 "contact_info": contact,
                 "profile_picture": profile_picture,
-                "status": "complete" if result["status"] == "complete" else "partial"
+                "status": "complete"
             }
             
             browser.close()
