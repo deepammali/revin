@@ -14,13 +14,15 @@ class LinkedInScraper:
         try:
             with open(self.cookie_file, 'r') as f:
                 cookies = json.load(f)
-                return [{"name": c.get("name"), "value": c.get("value"), "domain": c.get("host")} for c in cookies]
-        except FileNotFoundError:
-            print(f"Warning: {self.cookie_file} not found. Running without cookies.")
-            return []
-        try:
-            with open(self.cookie_file, 'r') as f:
-                return json.load(f)
+                valid_cookies = []
+                for c in cookies:
+                    if "url" in c:
+                        valid_cookies.append(c)
+                    elif "domain" in c and "path" in c:
+                        valid_cookies.append(c)
+                    else:
+                        print(f"Warning: Invalid cookie {c} found. Skipping.")
+                return valid_cookies
         except FileNotFoundError:
             print(f"Warning: {self.cookie_file} not found. Running without cookies.")
             return []
