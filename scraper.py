@@ -29,7 +29,7 @@ class LinkedInScraper:
 
     def _clean_url(self, url: str) -> str:
         print(f'Cleaning url...')
-        match = re.search(r"linkedin.com/in/([^/?]+)", url)
+        match = re.search(r"linkedin\.com/in/([^/?]+)", url)
         if match:
             username = match.group(1)
             print(f'Cleaning url... Done.')
@@ -43,68 +43,123 @@ class LinkedInScraper:
         for element in elements:
             if element.is_visible():
                 element.click()
+                break  # Only click the first one
 
     def _extract_header(self, page: Page) -> dict:
-        page.wait_for_selector(".text-attention", timeout=10000)
-        name = page.locator(".text-attention").inner_text().strip()
-        headline = page.locator(".text-body-medium").first.inner_text().strip()
-        location = page.locator(".text-body-medium").nth(1).inner_text().strip()
-        
-        return {
-            "name": name,
-            "headline": headline,
-            "location": location
-        }
+        try:
+            page.wait_for_selector(".text-attention", timeout=10000)
+            name = page.locator(".text-attention").inner_text().strip()
+            
+            # Get headline - first .text-body-medium after name
+            headline_elements = page.locator(".text-body-medium").all()
+            headline = ""
+            location = ""
+            
+            for i, elem in enumerate(headline_elements):
+                text = elem.inner_text().strip()
+                if i == 0:
+                    headline = text
+                elif i == 1 and text:
+                    location = text
+            
+            return {
+                "name": name,
+                "headline": headline,
+                "location": location
+            }
+        except Exception as e:
+            print(f"Header extraction error: {e}")
+            return {
+                "name": "",
+                "headline": "",
+                "location": ""
+            }
 
     def _extract_about(self, page: Page) -> str:
-        # Wait for about section
-        page.wait_for_selector(".about")
-        about_text = page.locator(".about").inner_text().strip()
-        self._click_see_more(".about__see-more") # Specific selector might vary, but common
-        return page.locator(".about").inner_text().strip()
+        try:
+            # Wait for about section
+            page.wait_for_selector(".about", timeout=10000)
+            about_text = page.locator(".about").inner_text().strip()
+            
+            # Click 'see more' if present
+            see_more_elements = page.locator(".about__see-more, .see-more-more, .see-more").all()
+            for elem in see_more_elements:
+                if elem.is_visible():
+                    elem.click()
+                    page.wait_for_timeout(500)
+                    break
+            
+            # Get full text again
+            about_text = page.locator(".about").inner_text().strip()
+            return about_text
+        except Exception as e:
+            print(f"About extraction error: {e}")
+            return ""
 
     def _extract_experience(self, page: Page) -> list:
-        page.wait_for_selector(".experience")
-        experience_items = []
-        # Find all experience items (this selector might need adjustment based on actual LinkedIn DOM)
-        items = page.locator(".experience__item").all()
-        for item in items:
-            title = item.locator(".experience__title").inner_text().strip()
-            company = item.locator(".experience__company").inner_text().strip()
-            description = item.locator(".experience__description").inner_text().strip()
+        try:
+            page.wait_for_selector(".experience", timeout=10000)
+            experience_items = []
             
-            # Click 'see more' if present in description
-            self._click_see_more(".experience__description__see-more")
-            description = item.locator(".experience__description").inner_text().strip()
-            
-            experience_items.append({
-                "title": title,
-                "company": company,
-                "description": description
-            })
-        return experience_items
+            # Find all experience items
+            items = page.locator(".experience__item, .experience-section__item, .pv-experience-section__item").all()
+            for item in items:
+                title = item.locator(".experience__title, .experience-section__title, .pv-experience-section__title").first.inner_text().strip()
+                company = item.locator(".experience__company, .experience-section__company, .pv-experience-section__company").first.inner_text().strip()
+                description = item.locator(".experience__description, .experience-section__description, .pv-experience-section__description").first.inner_text().strip()
+                
+                # Click 'see more' if present in description
+                desc_see_more = item.locator(".experience__description__see-more, .experience-section__description__see-more, .pv-experience-section__description__see-more").first
+                if desc_see_more.is_visible():
+                    desc_see_more.click()
+                    page.wait_for_timeout(500)
+                    description = item.locator(".experience__description, .experience-section__description, .pv-experience-section__description").first.inner_text().strip()
+                
+                if title or company:  # Only add if there's content
+                    experience_items.append({
+                        "title": title,
+                        "company": company,
+                        "description": description
+                    })
+            return experience_items
+        except Exception as e:
+            print(f"Experience extraction error: {e}")
+            return []
 
     def _extract_education(self, page: Page) -> list:
-        page.wait_for_selector(".education")
-        education_items = []
-        items = page.locator(".education__item").all()
-        for item in items:
-            school = item.locator(".education__school").inner_text().strip()
-            degree = item.locator(".education__degree").inner_text().strip()
-            education_items.append({
-                "school": school,
-                "degree": degree
-            })
-        return education_items
+        try:
+            page.wait_for_selector(".education", timeout=10000)
+            education_items = []
+            
+            items = page.locator(".education__item, .education-section__item, .pv-education-section__item").all()
+            for item in items:
+                school = item.locator(".education__school, .education-section__school, .pv-education-section__school").first.inner_text().strip()
+                degree = item.locator(".education__degree, .education-section__degree, .pv-education-section__degree").first.inner_text().strip()
+                
+                if school or degree:
+                    education_items.append({
+                        "school": school,
+                        "degree": degree
+                    })
+            return education_items
+        except Exception as e:
+            print(f"Education extraction error: {e}")
+            return []
 
     def _extract_skills(self, page: Page) -> list:
-        page.wait_for_selector(".skills")
-        skills = []
-        # Extracting skills might require specific selectors
-        skill_elements = page.locator(".skills__item").all()
-        for skill in skill_elements:
-            skills.append(skill.inner_text().strip())
-        return skills
+        try:
+            page.wait_for_selector(".skills", timeout=10000)
+            skills = []
+            
+            skill_elements = page.locator(".skills__item, .skills-section__item, .pv-skills-section__item").all()
+            for skill in skill_elements:
+                skill_text = skill.inner_text().strip()
+                if skill_text:
+                    skills.append(skill_text)
+            return skills
+        except Exception as e:
+            print(f"Skills extraction error: {e}")
+            return []
 
     def _extract_recommendations(self, page: Page) -> list:
         try:
@@ -177,21 +232,22 @@ class LinkedInScraper:
             # Try multiple selectors for profile picture
             image_selectors = [
                 ".profile-image__image",
-                ".profile-image__image",
                 "[data-fid-id='image']",
-                "img.pv-profile-image__image__thumb"
+                "img.pv-profile-image__image__thumb",
+                ".profile-image__image__thumb"
             ]
             
             image_dict = {}
             for selector in image_selectors:
                 try:
-                    image_src = page.locator(selector).first.get_attribute("src")
-                    if image_src:
-                        parts = image_src.split()
-                        image_dict["url"] = parts[0]
-                        image_dict["width"] = parts[1] if parts[1] else image_src
-                        image_dict["height"] = parts[2] if parts[2] else image_src
-                        return image_dict
+                    image_elem = page.locator(selector).first
+                    if image_elem.is_visible():
+                        image_src = image_elem.get_attribute("src")
+                        if image_src:
+                            image_dict["url"] = image_src
+                            image_dict["width"] = image_elem.get_attribute("width") or "0"
+                            image_dict["height"] = image_elem.get_attribute("height") or "0"
+                            return image_dict
                 except:
                     continue
             return image_dict
@@ -221,7 +277,7 @@ class LinkedInScraper:
             page.goto(clean_url)
             
             # Wait for main content to load
-            page.wait_for_selector(".pv-text-bold")
+            page.wait_for_selector(".pv-text-bold", timeout=10000)
             
             # Scroll to ensure lazy-loaded content renders
             page.evaluate("window.scrollTo(0, document.body.scrollHeight)")

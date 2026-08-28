@@ -1,4 +1,4 @@
-# Reverse engineer a LinkedIn Profile URL to extract all possible details.
+# Reverse Engineer a LinkedIn Profile URL to extract all possible details.
 
     *   *Input:* A LinkedIn Profile URL (e.g., `https://www.linkedin.com/in/username/`).
     *   *Output:* A structured object/dictionary containing all details (Name, Headline, Experience, Education, Skills, etc.).
@@ -103,5 +103,61 @@ Create a class `LinkedInScraper` with the following requirements:
     2. Instantiates the `LinkedInScraper`.
     3. Prints the resulting JSON dictionary to the console.
 
+---
 
+### Testing Plan
+**Goal:** Verify all extraction methods work correctly with test input.
 
+**Test Input:** `https://www.linkedin.com/in/deepammali`
+
+**Test Cases:**
+1. **URL Cleaning:** Verify `_clean_url` extracts the correct slug
+2. **Header Extraction:** Verify name, headline, and location are extracted
+3. **About Section:** Verify "See More" expansion works
+4. **Experience:** Verify all experience items are captured
+5. **Education:** Verify all education items are captured
+6. **Skills:** Verify all skills are captured
+7. **Recommendations:** Verify recommendations are captured
+8. **Projects:** Verify projects are captured
+9. **Honors:** Verify honors are captured
+10. **Contact Info:** Verify contact methods are captured
+11. **Profile Picture:** Verify image URL and dimensions are captured
+
+**Expected Output:** A `response.json` file containing all extracted data.
+
+---
+
+### Phase 2: The Scraper Engine
+**Goal:** Core scraping functionality with proper error handling.
+
+---
+
+### Phase 3: Component-Based Extraction
+**Goal:** Break down the profile into logical components.
+
+---
+
+### Phase 4: Refinement
+**Goal:** Handle pagination, scrolling, and dynamic content.
+
+---
+
+### Test Results
+**Test Input:** `https://www.linkedin.com/in/deepammali`
+
+**Status:** In Progress
+
+**Components Tested:**
+- [ ] URL Cleaning
+- [ ] Header Extraction
+- [ ] About Section
+- [ ] Experience
+- [ ] Education
+- [ ] Skills
+- [ ] Recommendations
+- [ ] Projects
+- [ ] Honors
+- [ ] Contact Info
+- [ ] Profile Picture
+
+**Output File:** `response.json`
