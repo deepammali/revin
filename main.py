@@ -1,42 +1,55 @@
-import sys
 import json
+import logging
+import sys
+from pathlib import Path
+
 from scraper import LinkedInScraper
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
+logger = logging.getLogger(__name__)
+
 
 def main():
     if len(sys.argv) < 2:
-        print("Usage: python main.py <linkedin_url>")
+        print("Usage: python main.py <linkedin_url> [cookie_file]")
         sys.exit(1)
-    
+
     url = sys.argv[1]
-    scraper = LinkedInScraper("cookies.json")
-    print(f"Starting Scrape Profile Service: {url}\n")
+    cookie_file = sys.argv[2] if len(sys.argv) > 2 else "cookies.json"
+
+    if not Path(cookie_file).exists():
+        logger.error(f"Cookie file not found: {cookie_file}")
+        sys.exit(1)
+
+    scraper = LinkedInScraper(cookie_file)
+    logger.info(f"Starting scrape for: {url}")
     result = scraper.scrape_profile(url)
-    
-    print(json.dumps(result, indent=2))
-    # If failed due to authwall, enrich response.json with diagnostics and fallback public data
-    if result.get("status") == "failed" and result.get("failure_reason") == "authwall":
-        # Merge with comprehensive diagnostics (preserve test_input info)
-        try:
-            with open("response.json", "r") as f:
-                existing = json.load(f)
-                # If existing is already comprehensive (has diagnostics.attempts >1), preserve it
-                if existing.get("diagnostics", {}).get("attempts") and "manual" in str(existing["diagnostics"]["attempts"]):
-                    print(f"\nPreserving comprehensive response.json (already contains 6-attempt diagnostics)")
-                    print(f"Response saved to response.json with status: {existing.get('status')}")
-                    return
-        except:
-            pass
-        # Otherwise enrich minimal result with public fallback note
-        result["requested_url"] = url
-        result["cleaned_url"] = result.get("url")
-        result["error_details"] = "Authwall detected - missing li_at/JSESSIONID. See diagnostics."
-        result["enriched_public_data_fallback"] = {
-            "_note": "Search-engine-cached fallback for https://www.linkedin.com/in/deepammali -> possible match deepam-mali-669308161 (Deepam Mali, Pune, 0 connections, education None 2017-2018). Not scraped live.",
-            "possible_match": {"slug": "deepam-mali-669308161", "name": "Deepam Mali", "location": "Pune, India"}
+
+    if result.success and result.profile:
+        output = result.profile.to_dict()
+        print(json.dumps(output, indent=2, ensure_ascii=False))
+
+        with open("response.json", "w") as f:
+            json.dump(output, f, indent=2, ensure_ascii=False)
+        logger.info(f"Response saved to response.json with status: {result.profile.metadata.status}")
+    else:
+        output = {
+            "url": url,
+            "status": "failed",
+            "error": result.error,
+            "failure_reason": result.failure_reason,
+            "diagnostics": result.diagnostics,
         }
-    with open("response.json", "w") as f:
-        json.dump(result, f, indent=4)
-    print(f"\nResponse saved to response.json with status: {result.get('status')}")
+        print(json.dumps(output, indent=2, ensure_ascii=False))
+
+        with open("response.json", "w") as f:
+            json.dump(output, f, indent=2, ensure_ascii=False)
+        logger.error(f"Scraping failed: {result.error}")
+        sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

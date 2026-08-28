@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>John Doe | LinkedIn</title>
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        "name": "John Doe",
+        "jobTitle": "Senior Software Engineer",
+        "worksFor": {
+            "@type": "Organization",
+            "name": "Acme Corp"
+        },
+        "alumniOf": [
+            {
+                "@type": "EducationalOrganization",
+                "name": "Stanford University",
+                "startDate": "2010",
+                "endDate": "2014"
+            }
+        ],
+        "knowsLanguage": [
+            {"@type": "Language", "name": "Python"},
+            {"@type": "Language", "name": "JavaScript"},
+            {"@type": "Language", "name": "Go"}
+        ],
+        "address": {
+            "@type": "PostalAddress",
+            "addressLocality": "San Francisco",
+            "addressCountry": "US"
+        },
+        "image": {
+            "@type": "ImageObject",
+            "contentUrl": "https://media.licdn.com/dms/image/profile.jpg"
+        }
+    }
+    </script>
+</head>
+<body>
+    <main>
+        <section class="top-card-layout">
+            <h1 class="top-card-layout__title">John Doe</h1>
+            <div class="top-card-layout__headline">Senior Software Engineer at Acme Corp</div>
+            <div class="top-card-layout__location">San Francisco, CA, USA</div>
+            <img class="top-card-layout__entity-image" src="https://media.licdn.com/dms/image/profile.jpg" alt="John Doe">
+        </section>
+
+        <section id="about" class="about">
+            <h2>About</h2>
+            <div class="pv-about-section">
+                <p>Experienced software engineer with 10+ years building scalable systems.</p>
+                <button class="see-more">See more</button>
+                <p class="hidden">Passionate about distributed systems and clean code.</p>
+            </div>
+        </section>
+
+        <section class="experience">
+            <h2>Experience</h2>
+            <ul>
+                <li class="experience__item">
+                    <h3 class="experience__title">Senior Software Engineer</h3>
+                    <div class="experience__company">Acme Corp</div>
+                    <p class="experience__description">Leading backend team. Built microservices handling 1M+ req/s.</p>
+                </li>
+                <li class="experience__item">
+                    <h3 class="experience__title">Software Engineer</h3>
+                    <div class="experience__company">TechStart Inc</div>
+                    <p class="experience__description">Developed API gateway and authentication system.</p>
+                </li>
+            </ul>
+        </section>
+
+        <section class="education">
+            <h2>Education</h2>
+            <ul>
+                <li class="education__item">
+                    <h3 class="education__school">Stanford University</h3>
+                    <div class="education__degree">BS Computer Science</div>
+                </li>
+            </ul>
+        </section>
+
+        <section class="skills">
+            <h2>Skills</h2>
+            <ul>
+                <li class="skills__item">Python</li>
+                <li class="skills__item">JavaScript</li>
+                <li class="skills__item">Go</li>
+            </ul>
+        </section>
+
+        <section class="pv-recommendations-section">
+            <div class="pv-recommendations-section__snippet">
+                <p class="pv-recommendations-section__snippet__text">John is an excellent engineer...</p>
+            </div>
+        </section>
+
+        <section class="pv-honors-section">
+            <div class="pv-honors-section__snippet__subtitle">Best Paper Award - ICSE 2020</div>
+        </section>
+
+        <section class="pv-contact-options-section">
+            <div class="pv-contact-options">
+                <div class="pv-contact-options-row">
+                    <a class="pv-contact-options-link" type="email" href="mailto:john@example.com">john@example.com</a>
+                </div>
+                <div class="pv-contact-options-row">
+                    <a class="pv-contact-options-link" type="website" href="https://johndoe.dev">johndoe.dev</a>
+                </div>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

@@ -1,24 +1,10 @@
 {
-    "url": "https://www.linkedin.com/in/deepammali/",
-    "header": {
-        "name": "",
-        "headline": "",
-        "location": ""
-    },
-    "about": "About\n\nWith interest in technology, I am currently a final year student at GHRCE, Nagpur.\nI am pursuing my Bachleor's in Information Technology (B. Tech.).\n\nI am constantly in a learning and building mode.\n\nI am looking for ways to contribute through my skills.\n\u2026 more",
-    "experience": [],
-    "education": [],
-    "skills": [],
-    "recommendations": [],
-    "projects": [],
-    "honors": [],
-    "contact_info": {
-        "has_contact_link": true
-    },
-    "profile_picture": {
-        "url": "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
-        "width": "0",
-        "height": "0"
-    },
-    "status": "complete"
+  "url": "https://www.linkedin.com/in/deepammali/",
+  "status": "failed",
+  "error": "Profile not found or private",
+  "failure_reason": "profile_not_found",
+  "diagnostics": {
+    "final_url": "https://www.linkedin.com/in/deepammali",
+    "title": "Profile Not Found | LinkedIn"
+  }
 }
