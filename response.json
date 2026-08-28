@@ -5,16 +5,18 @@
         "headline": "",
         "location": ""
     },
-    "about": "",
+    "about": "About\n\nWith interest in technology, I am currently a final year student at GHRCE, Nagpur.\nI am pursuing my Bachleor's in Information Technology (B. Tech.).\n\nI am constantly in a learning and building mode.\n\nI am looking for ways to contribute through my skills.\n\u2026 more",
     "experience": [],
     "education": [],
     "skills": [],
     "recommendations": [],
     "projects": [],
     "honors": [],
-    "contact_info": {},
+    "contact_info": {
+        "has_contact_link": true
+    },
     "profile_picture": {
-        "url": "",
+        "url": "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
         "width": "0",
         "height": "0"
     },
