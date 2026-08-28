@@ -1,7 +1,7 @@
 [
     {
         "expiry": 1793719918000,
-        "host": ".protechts.net",
+        "domain": ".protechts.net",
         "isHttpOnly": 0,
         "isSecure": 1,
         "name": "_pxvid",
@@ -11,7 +11,7 @@
     },
     {
         "expiry": 1797183009692,
-        "host": ".linkedin-ei.com",
+        "domain": ".linkedin-ei.com",
         "isHttpOnly": 0,
         "isSecure": 1,
         "name": "bcookie",
@@ -21,7 +21,7 @@
     },
     {
         "expiry": 1810316578551,
-        "host": ".linkedin.com",
+        "domain": ".linkedin.com",
         "isHttpOnly": 0,
         "isSecure": 1,
         "name": "bcookie",
@@ -31,7 +31,7 @@
     },
     {
         "expiry": 1810316578551,
-        "host": ".www.linkedin.com",
+        "domain": ".www.linkedin.com",
         "isHttpOnly": 1,
         "isSecure": 1,
         "name": "bscookie",
@@ -41,7 +41,7 @@
     },
     {
         "expiry": 1803472361000,
-        "host": ".demdex.net",
+        "domain": ".demdex.net",
         "isHttpOnly": 0,
         "isSecure": 1,
         "name": "dextp",
@@ -51,7 +51,7 @@
     },
     {
         "expiry": 1795696361428,
-        "host": ".facebook.com",
+        "domain": ".facebook.com",
         "isHttpOnly": 1,
         "isSecure": 1,
         "name": "fr",
@@ -61,7 +61,7 @@
     },
     {
         "expiry": 1821616361546,
-        "host": ".bing.com",
+        "domain": ".bing.com",
         "isHttpOnly": 0,
         "isSecure": 1,
         "name": "MUID",
@@ -71,7 +71,7 @@
     },
     {
         "expiry": 1788525161546,
-        "host": ".c.bing.com",
+        "domain": ".c.bing.com",
         "isHttpOnly": 0,
         "isSecure": 1,
         "name": "MR",
@@ -81,7 +81,7 @@
     },
     {
         "expiry": 1822480361587,
-        "host": ".doubleclick.net",
+        "domain": ".doubleclick.net",
         "isHttpOnly": 1,
         "isSecure": 1,
         "name": "IDE",
@@ -91,7 +91,7 @@
     },
     {
         "expiry": 1803472361629,
-        "host": ".dpm.demdex.net",
+        "domain": ".dpm.demdex.net",
         "isHttpOnly": 0,
         "isSecure": 1,
         "name": "dpm",
@@ -101,7 +101,7 @@
     },
     {
         "expiry": 1803731565786,
-        "host": ".google.com",
+        "domain": ".google.com",
         "isHttpOnly": 1,
         "isSecure": 1,
         "name": "NID",
@@ -111,7 +111,7 @@
     },
     {
         "expiry": 1803473551899,
-        "host": "www.google.com",
+        "domain": "www.google.com",
         "isHttpOnly": 1,
         "isSecure": 1,
         "name": "_GRECAPTCHA",
@@ -121,7 +121,7 @@
     },
     {
         "expiry": 1803474036988,
-        "host": ".demdex.net",
+        "domain": ".demdex.net",
         "isHttpOnly": 0,
         "isSecure": 1,
         "name": "demdex",
@@ -131,7 +131,7 @@
     },
     {
         "expiry": 1819458037284,
-        "host": ".trkn.us",
+        "domain": ".trkn.us",
         "isHttpOnly": 0,
         "isSecure": 1,
         "name": "barometric[cuid]",
@@ -141,7 +141,7 @@
     },
     {
         "expiry": 1787942709472,
-        "host": ".linkedin.com",
+        "domain": ".linkedin.com",
         "isHttpOnly": 1,
         "isSecure": 1,
         "name": "__cf_bm",
@@ -151,7 +151,7 @@
     },
     {
         "expiry": 1787941951050,
-        "host": ".protechts.net",
+        "domain": ".protechts.net",
         "isHttpOnly": 0,
         "isSecure": 1,
         "name": "_px3",
