@@ -207,6 +207,14 @@ class LinkedInScraper:
             
             cookies = self._load_cookies()
             if cookies:
+                for cookie in cookies:
+                    if "sameSite" in cookie:
+                        if cookie["sameSite"] == 0:
+                            cookie["sameSite"] = "None"
+                        elif cookie["sameSite"] == 1:
+                            cookie["sameSite"] = "Lax"
+                        elif cookie["sameSite"] == 256:
+                            cookie["sameSite"] = "Strict"
                 context.add_cookies(cookies)
             
             page = context.new_page()
