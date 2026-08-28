@@ -1,0 +1,162 @@
+[
+    {
+        "expiry": 1793719918000,
+        "host": ".protechts.net",
+        "isHttpOnly": 0,
+        "isSecure": 1,
+        "name": "_pxvid",
+        "path": "/",
+        "sameSite": 0,
+        "value": "3c64fc9a-b8ca-11f0-91de-bed5b14d590a"
+    },
+    {
+        "expiry": 1797183009692,
+        "host": ".linkedin-ei.com",
+        "isHttpOnly": 0,
+        "isSecure": 1,
+        "name": "bcookie",
+        "path": "/",
+        "sameSite": 0,
+        "value": "\"v=2&7af3e134-f1e2-4990-8aeb-b0c469731cbd\""
+    },
+    {
+        "expiry": 1810316578551,
+        "host": ".linkedin.com",
+        "isHttpOnly": 0,
+        "isSecure": 1,
+        "name": "bcookie",
+        "path": "/",
+        "sameSite": 0,
+        "value": "\"v=2&32a059e2-2176-4f3b-80db-a488d7dd1b96\""
+    },
+    {
+        "expiry": 1810316578551,
+        "host": ".www.linkedin.com",
+        "isHttpOnly": 1,
+        "isSecure": 1,
+        "name": "bscookie",
+        "path": "/",
+        "sameSite": 0,
+        "value": "\"v=1&20251106104311dcce6ce6-effb-4f76-858b-639b2b4373e5AQGRQx6HjKmgzJAtTTW8DVmUIuqjC6aF\""
+    },
+    {
+        "expiry": 1803472361000,
+        "host": ".demdex.net",
+        "isHttpOnly": 0,
+        "isSecure": 1,
+        "name": "dextp",
+        "path": "/",
+        "sameSite": 0,
+        "value": "771-1-1787920361224|1957-1-1787920361328"
+    },
+    {
+        "expiry": 1795696361428,
+        "host": ".facebook.com",
+        "isHttpOnly": 1,
+        "isSecure": 1,
+        "name": "fr",
+        "path": "/",
+        "sameSite": 256,
+        "value": "0Z34aZkSlS7oxo34a..BqkX_p...1.0.BqkX_p."
+    },
+    {
+        "expiry": 1821616361546,
+        "host": ".bing.com",
+        "isHttpOnly": 0,
+        "isSecure": 1,
+        "name": "MUID",
+        "path": "/",
+        "sameSite": 0,
+        "value": "2D277F8D40A96327108E684E417C624D"
+    },
+    {
+        "expiry": 1788525161546,
+        "host": ".c.bing.com",
+        "isHttpOnly": 0,
+        "isSecure": 1,
+        "name": "MR",
+        "path": "/",
+        "sameSite": 0,
+        "value": "0"
+    },
+    {
+        "expiry": 1822480361587,
+        "host": ".doubleclick.net",
+        "isHttpOnly": 1,
+        "isSecure": 1,
+        "name": "IDE",
+        "path": "/",
+        "sameSite": 0,
+        "value": "AHWqTUmD6MpKOJw5jNuaWu6lv1UV4hyPprgShqGXhjOtvMa_NbMwzIkodc-XJeLZtd0"
+    },
+    {
+        "expiry": 1803472361629,
+        "host": ".dpm.demdex.net",
+        "isHttpOnly": 0,
+        "isSecure": 1,
+        "name": "dpm",
+        "path": "/",
+        "sameSite": 0,
+        "value": "86021678717886994431627768144296334182"
+    },
+    {
+        "expiry": 1803731565786,
+        "host": ".google.com",
+        "isHttpOnly": 1,
+        "isSecure": 1,
+        "name": "NID",
+        "path": "/",
+        "sameSite": 0,
+        "value": "534=qkjPnngq_TX1NWDs6EGK8BBfXn2l9_o7ShTBjW2A3-21fTq4IoL6FxVoVUBxDnbt_9-Xzn5zeKEaX-yVM1Ulibfuu8wS8CrpKExfdjuY_3uqxz_MLoTdtWNVE78Q_iOUBJZRhPMWPEKTF1Z-pLg3GoQXI7qM1dG2kl_QZY3OQeE_ZDlWu9aes1Hsv0doyU2aqlbHEDA"
+    },
+    {
+        "expiry": 1803473551899,
+        "host": "www.google.com",
+        "isHttpOnly": 1,
+        "isSecure": 1,
+        "name": "_GRECAPTCHA",
+        "path": "/recaptcha",
+        "sameSite": 0,
+        "value": "09AKhCRwgsrMBd9PUd1grCWlIcp124dUjb9nGK6SRtu2gU_43WAbMQSwPhK8-Uw6xrmPKwmjSbiK9Dv4NtWCkMwuw"
+    },
+    {
+        "expiry": 1803474036988,
+        "host": ".demdex.net",
+        "isHttpOnly": 0,
+        "isSecure": 1,
+        "name": "demdex",
+        "path": "/",
+        "sameSite": 0,
+        "value": "86021678717886994431627768144296334182"
+    },
+    {
+        "expiry": 1819458037284,
+        "host": ".trkn.us",
+        "isHttpOnly": 0,
+        "isSecure": 1,
+        "name": "barometric[cuid]",
+        "path": "/",
+        "sameSite": 0,
+        "value": "cuid_6a917fe9-c6fd-4d41-a775-b758dd0262a5"
+    },
+    {
+        "expiry": 1787942709472,
+        "host": ".linkedin.com",
+        "isHttpOnly": 1,
+        "isSecure": 1,
+        "name": "__cf_bm",
+        "path": "/",
+        "sameSite": 0,
+        "value": "AC60nHhc2YQLWqYRyEL20zSxZ.h7wyQa2XBGfz3Ph_M-1787940909.2183506-1.0.1.1-TverM4BxJX6sVkJ51Hd3eLnozGcoCtyAIeklvFFgNbAt9uklfxjPctA4JY7RXLeFobBsN2xRZiwXOHHacoNbgUpbABQXa_zp.dOCFlh5AMfY8OVBT1ECZ3SG4Q1WcGcW"
+    },
+    {
+        "expiry": 1787941951050,
+        "host": ".protechts.net",
+        "isHttpOnly": 0,
+        "isSecure": 1,
+        "name": "_px3",
+        "path": "/",
+        "sameSite": 0,
+        "value": "fa6f22b278913f7acaa87d288cf242c1a85cf7b98615fa7a3bc13ef3fc51f29b:eAU8m+BYGYCZfSUUU66huihA0qSayj42xfJpgioed6jeSx3z+K7c2fSKbsf1Aj95imm3nICvZECb7ZpMX2MWrQ==:1000:iQUAY+/tY9Mu1KznZXMitVaTLvawETgGImPoS3IPZ5c8F2sX53HCU6trjrZHxVKjq8H1EH0kP6g0vaOQJ8Jhj9T3LAPkvnLpDTLa2i46PzQ9Vwsse6yHnWjBb4dTF4ojij36RfyJ9UKFU8GQcOLjEQRTUfUCyz96fRwDBbii9lMvGdPCRT0rY8wKWsEK3ivlcKRi39K7O7vsGT8OQ+kwrSG4H2m6b0oPrEFmk+F8Mktk4Hhhg+YB8PtG5JoubdS+tuHrlLU7LxbghvnugZlp50ddteqXg2sjmeD56cFQk3hNaZlmI9sMhhriEkkh6zDOmzkmtw7jvtCPaWcOeJnOQvd+uj6PA8MOHdukfaH8GWMY7uAWTiAIE8RqM7FO75khhWl+ae6z+xtEC5Zb1vlZzHWAS78T2Uz0z8UC1nfKx+WWHLu2/xJkQFX0GgFPxdKooGWYFlYBgHB0LdiBSjLh9KPyRjYX0SV40JAxAIUYaWE="
+    }
+]

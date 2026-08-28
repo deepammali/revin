@@ -18,7 +18,7 @@ class LinkedInScraper:
                 for c in cookies:
                     if "url" in c:
                         valid_cookies.append(c)
-                    elif "domain" in c and "path" in c:
+                    elif "host" in c and "path" in c:
                         valid_cookies.append(c)
                     else:
                         print(f"Warning: Invalid cookie {c} found. Skipping.")
