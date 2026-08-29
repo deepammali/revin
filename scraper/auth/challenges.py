@@ -101,6 +101,37 @@ def detect_challenge(page: Page) -> Optional[Challenge]:
             details="LinkedIn authwall - login required",
         )
 
+    # Check checkpoint BEFORE captcha widget (checkpoint pages may have iframe)
+    if "checkpoint" in url or "challenge" in url:
+        # Determine checkpoint type from page content
+        try:
+            body = page.content().lower()[:20000]
+        except Exception:
+            body = ""
+        text = f"{url} {title} {body}"
+        
+        if any(p in text for p in ["verify your identity", "recognize this device", "unusual activity", "security check"]):
+            ctype = "checkpoint"
+        elif any(p in text for p in ["suspicious activity", "verify your account", "unusual login"]):
+            ctype = "suspicious_activity"
+        elif any(p in text for p in ["too many requests", "rate limit", "try again later"]):
+            ctype = "rate_limit"
+        else:
+            ctype = "checkpoint"
+        
+        logger.warning(
+            "challenge_detected",
+            type=ctype,
+            url=page.url,
+            title=page.title(),
+        )
+        return Challenge(
+            type=ctype,
+            url=page.url,
+            title=page.title(),
+            details=f"LinkedIn {ctype} challenge",
+        )
+
     if _has_captcha_widget(page):
         logger.warning(
             "challenge_detected",

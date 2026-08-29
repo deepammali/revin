@@ -156,7 +156,8 @@ class LinkedInLogin:
 
     def _wait_for_login_success(self, page: Page) -> bool:
         try:
-            page.wait_for_timeout(8000)
+            # Initial wait for redirect or challenge
+            page.wait_for_timeout(15000)
 
             url = page.url
             title = page.title()
@@ -168,10 +169,24 @@ class LinkedInLogin:
 
             # Check for checkpoint/2FA challenge
             challenge = detect_challenge(page)
+            if challenge and challenge.type in ("checkpoint", "suspicious_activity"):
+                logger.warning("checkpoint_detected_waiting_for_approval", type=challenge.type, url=url)
+                # Wait longer for mobile approval (up to 60s total)
+                for _ in range(9):
+                    page.wait_for_timeout(5000)
+                    url = page.url
+                    if "feed" in url or "/in/" in url:
+                        logger.info("login_success_after_checkpoint", final_url=url)
+                        return True
+                    # Re-check challenge status
+                    ch = detect_challenge(page)
+                    if not ch or ch.type not in ("checkpoint", "suspicious_activity"):
+                        break
+                logger.error("checkpoint_timeout", url=page.url)
+                return False
+
             if challenge:
                 logger.warning("challenge_detected", type=challenge.type, url=url, title=title)
-                if challenge.type in ("checkpoint", "suspicious_activity"):
-                    logger.error("login_blocked_challenge", type=challenge.type, details=challenge.details)
                 return False
 
             error_text = self._get_login_error(page)
