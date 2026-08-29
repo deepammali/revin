@@ -42,7 +42,7 @@ class SelectorConfig:
             self.header_location = [
                 ".top-card-layout__location",
                 ".text-body-medium:has-text(',')",
-                "span:has-text(',')",
+                "[class*='location']",
             ]
         if not self.about_section:
             self.about_section = [

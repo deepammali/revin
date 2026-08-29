@@ -18,6 +18,7 @@ class ExperienceItem(BaseModel):
     end_date: str = ""
     description: str = ""
     duration: str = ""
+    employment_type: str = ""
 
 
 class EducationItem(BaseModel):

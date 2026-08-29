@@ -10,26 +10,49 @@ from ..models import ExperienceItem, ProfileData
 
 logger = logging.getLogger(__name__)
 
-SELECTOR_TIMEOUT = 3000  # 3s max per selector
-MAX_ITEMS = 20  # Limit items processed
+MAX_ITEMS = 20
 
 
 def extract_experience(page: Page, profile: ProfileData) -> None:
-    selectors = DEFAULT_CONFIG.selectors
     start = time.time()
 
     _click_experience_section(page)
 
-    items = _find_experience_items(page, selectors)
-    if not items:
+    items_data = page.evaluate("""() => {
+        const links = document.querySelectorAll('a[href*="/edit/forms/position/"]');
+        const results = [];
+        for (const link of Array.from(links).slice(0, 20)) {
+            const ps = link.querySelectorAll('p');
+            const texts = Array.from(ps).map(p => p.textContent.trim()).filter(t => t);
+            results.push({
+                title: texts[0] || '',
+                company: texts[1] || '',
+                duration: texts[2] || '',
+                location: texts[3] || '',
+                description: ''
+            });
+        }
+        return results;
+    }""")
+
+    if not items_data:
         _try_jsonld_experience(page, profile)
         logger.debug("experience_extracted", count=0, duration_ms=int((time.time()-start)*1000))
         return
 
-    items = items[:MAX_ITEMS]
-    for item in items:
-        exp = _extract_single_experience(item, selectors)
-        if exp and (exp.title or exp.company):
+    for data in items_data[:MAX_ITEMS]:
+        exp = ExperienceItem()
+        exp.title = data.get("title", "")
+        raw_company = data.get("company", "")
+        parts = [p.strip() for p in raw_company.split("·")]
+        exp.company = parts[0] if parts else raw_company
+        if len(parts) > 1:
+            exp.employment_type = parts[1]
+        exp.duration = data.get("duration", "")
+        exp.location = data.get("location", "")
+        exp.description = data.get("description", "")
+
+        if exp.title or exp.company:
             profile.experience.append(exp)
             profile.mark_field_extracted("experience")
 
@@ -42,7 +65,6 @@ def _click_experience_section(page: Page) -> None:
         if anchor.count() > 0 and anchor.is_visible():
             anchor.click()
             page.wait_for_timeout(1500)
-            logger.debug("experience_section_expanded")
             return
     except Exception:
         pass
@@ -51,74 +73,9 @@ def _click_experience_section(page: Page) -> None:
         if anchor.count() > 0 and anchor.is_visible():
             anchor.click()
             page.wait_for_timeout(1500)
-            logger.debug("experience_section_expanded")
             return
     except Exception:
         pass
-
-
-def _find_experience_items(page: Page, selectors) -> List:
-    for sel in selectors.experience_items:
-        try:
-            items = page.locator(sel).all()
-            if items:
-                logger.debug("experience_items_found", selector=sel, count=len(items))
-                return items
-        except PWTimeoutError:
-            continue
-        except Exception:
-            continue
-    return []
-
-
-def _extract_single_experience(item, selectors) -> Optional[ExperienceItem]:
-    exp = ExperienceItem()
-
-    for sel in selectors.experience_title:
-        try:
-            txt = item.locator(sel).first.inner_text(timeout=SELECTOR_TIMEOUT).strip()
-            if txt:
-                exp.title = txt
-                break
-        except Exception:
-            continue
-
-    for sel in selectors.experience_company:
-        try:
-            txt = item.locator(sel).first.inner_text(timeout=SELECTOR_TIMEOUT).strip()
-            if txt:
-                parts = [p.strip() for p in txt.split("·")]
-                exp.company = parts[0] if parts else txt
-                if len(parts) > 1:
-                    exp.employment_type = parts[1]
-                break
-        except Exception:
-            continue
-
-    for sel in selectors.experience_description:
-        try:
-            txt = item.locator(sel).first.inner_text(timeout=SELECTOR_TIMEOUT).strip()
-            if txt:
-                exp.description = txt
-                break
-        except Exception:
-            continue
-
-    _click_see_more(item, selectors.experience_see_more)
-
-    return exp
-
-
-def _click_see_more(item, selectors: List[str]) -> None:
-    for sel in selectors:
-        try:
-            btn = item.locator(sel).first
-            if btn.count() > 0 and btn.is_visible():
-                btn.click()
-                item.page.wait_for_timeout(200)
-                break
-        except Exception:
-            continue
 
 
 def _try_jsonld_experience(page: Page, profile: ProfileData) -> None:
