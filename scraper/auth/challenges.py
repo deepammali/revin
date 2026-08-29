@@ -10,12 +10,6 @@ logger = get_logger("auth.challenges")
 ChallengeType = Literal["captcha", "checkpoint", "rate_limit", "suspicious_activity", "authwall"]
 
 CHALLENGE_PATTERNS = {
-    "captcha": [
-        "captcha",
-        "recaptcha",
-        "hcaptcha",
-        "verify you are human",
-    ],
     "checkpoint": [
         "checkpoint",
         "verify your identity",
@@ -33,10 +27,15 @@ CHALLENGE_PATTERNS = {
         "verify your account",
         "unusual login",
     ],
-    "authwall": [
-        "authwall",
-    ],
 }
+
+AUTHWALL_SELECTORS = [
+    ".authwall",
+    "#login",
+    "form[name='login']",
+    "input[name='session_key']",
+    "input[name='session_password']",
+]
 
 
 @dataclass
@@ -47,9 +46,74 @@ class Challenge:
     details: str
 
 
+def _is_authwall(page: Page, url: str, title: str) -> bool:
+    if "authwall" in url:
+        return True
+    if "login" in url and "linkedin.com" in url:
+        return True
+    if "sign" in title and ("linkedin" in title or "up" in title):
+        return True
+
+    for selector in AUTHWALL_SELECTORS:
+        try:
+            if page.locator(selector).count() > 0:
+                return True
+        except Exception:
+            continue
+
+    return False
+
+
+def _has_captcha_widget(page: Page) -> bool:
+    captcha_selectors = [
+        "iframe[src*='recaptcha']",
+        "iframe[src*='hcaptcha']",
+        ".g-recaptcha",
+        "#captcha",
+        "[data-testid='captcha']",
+        "iframe[title*='reCAPTCHA']",
+        "iframe[title*='captcha']",
+    ]
+    for sel in captcha_selectors:
+        try:
+            if page.locator(sel).count() > 0:
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def detect_challenge(page: Page) -> Optional[Challenge]:
     url = page.url.lower()
     title = page.title().lower()
+
+    if _is_authwall(page, url, title):
+        logger.warning(
+            "challenge_detected",
+            type="authwall",
+            url=page.url,
+            title=page.title(),
+        )
+        return Challenge(
+            type="authwall",
+            url=page.url,
+            title=page.title(),
+            details="LinkedIn authwall - login required",
+        )
+
+    if _has_captcha_widget(page):
+        logger.warning(
+            "challenge_detected",
+            type="captcha",
+            url=page.url,
+            title=page.title(),
+        )
+        return Challenge(
+            type="captcha",
+            url=page.url,
+            title=page.title(),
+            details="CAPTCHA widget detected",
+        )
 
     try:
         body = page.content().lower()[:50000]
