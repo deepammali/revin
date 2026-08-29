@@ -133,54 +133,58 @@ class LinkedInLogin:
     def _submit_login(self, page: Page) -> bool:
         try:
             submit_sel = self._find_element(page, self.SUBMIT_SELECTORS, timeout=5000)
-            if not submit_sel:
-                try:
-                    page.locator("form").first.evaluate("el => el.submit()")
-                    logger.info("login_submitted_via_form")
-                    return True
-                except Exception:
-                    logger.error("submit_button_not_found", selectors=self.SUBMIT_SELECTORS)
-                    return False
+            if submit_sel:
+                start = time.time()
+                page.click(submit_sel)
+                elapsed_ms = int((time.time() - start) * 1000)
+                logger.info("login_submitted", selector=submit_sel, wait_time_ms=elapsed_ms)
+                return True
 
-            start = time.time()
-            page.click(submit_sel)
-            elapsed_ms = int((time.time() - start) * 1000)
-            logger.info("login_submitted", selector=submit_sel, wait_time_ms=elapsed_ms)
-            return True
+            # Fallback: focus password field and press Enter
+            logger.info("submit_fallback_enter")
+            pass_sel = self._find_element(page, self.PASSWORD_SELECTORS, timeout=3000)
+            if pass_sel:
+                page.locator(pass_sel).first.focus()
+                page.keyboard.press("Enter")
+                logger.info("login_submitted_via_enter")
+                return True
+
+            # Ultimate fallback: form.submit()
+            try:
+                page.locator("form").first.evaluate("el => el.submit()")
+                logger.info("login_submitted_via_form")
+                return True
+            except Exception:
+                logger.error("submit_all_methods_failed")
+                return False
         except Exception as e:
             logger.error("login_submit_failed", error=str(e))
             return False
 
     def _wait_for_login_success(self, page: Page) -> bool:
         try:
-            page.wait_for_load_state("networkidle", timeout=self.login_timeout)
-            page.wait_for_timeout(3000)
-
-            challenge = detect_challenge(page)
-            if challenge:
-                logger.warning(
-                    "challenge_detected",
-                    type=challenge.type,
-                    url=page.url,
-                    title=page.title(),
-                    details=challenge.details,
-                )
-                if challenge.type == "captcha":
-                    logger.error("captcha_headless_cannot_solve", url=page.url)
-                    return False
-                return False
+            page.wait_for_timeout(8000)
 
             url = page.url
             title = page.title()
             logger.info("login_page_settled", url=url, title=title)
 
-            if self._is_login_page(url, title):
-                logger.error("still_on_login_page", url=url, title=title)
+            challenge = detect_challenge(page)
+            if challenge:
+                logger.warning("challenge_detected", type=challenge.type, url=url, title=title)
                 return False
 
-            if "feed" in url or "in/" in url:
+            if "feed" in url or "/in/" in url:
                 logger.info("login_success", final_url=url, title=title)
                 return True
+
+            if self._is_login_page(url, title):
+                error_text = self._get_login_error(page)
+                if error_text:
+                    logger.error("login_error_from_linkedin", error=error_text)
+                else:
+                    logger.error("still_on_login_page_no_error", url=url)
+                return False
 
             logger.warning("login_uncertain", url=url, title=title)
             return True
@@ -188,6 +192,25 @@ class LinkedInLogin:
         except Exception as e:
             logger.error("login_wait_failed", error=str(e), url=page.url, title=page.title())
             return False
+
+    def _get_login_error(self, page: Page) -> str:
+        selectors = [
+            ".form__error--static",
+            "[role='alert']",
+            ".alert-content",
+            ".login-error",
+            "p.body",
+        ]
+        for sel in selectors:
+            try:
+                loc = page.locator(sel)
+                for i in range(loc.count()):
+                    txt = loc.nth(i).inner_text().strip()
+                    if txt and len(txt) > 3:
+                        return txt
+            except Exception:
+                continue
+        return ""
 
     def _is_login_page(self, url: str, title: str) -> bool:
         return "login" in url or "authwall" in url or title == "Sign In | LinkedIn"

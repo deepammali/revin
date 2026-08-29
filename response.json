@@ -1,9 +1,9 @@
 {
-  "url": "https://www.linkedin.com/in/deepammali",
+  "url": "https://www.linkedin.com/in/username/",
   "status": "failed",
-  "error": "Challenge detected: captcha",
-  "failure_reason": "captcha",
+  "error": "Challenge detected: authwall",
+  "failure_reason": "authwall",
   "diagnostics": {
-    "url": "https://www.linkedin.com/in/deepammali/"
+    "url": "https://www.linkedin.com/in/username/"
   }
 }
