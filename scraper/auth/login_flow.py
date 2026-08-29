@@ -16,10 +16,25 @@ class LinkedInLogin:
     LOGIN_URL = "https://www.linkedin.com/login"
     FEED_URL = "https://www.linkedin.com/feed/"
 
-    DEFAULT_EMAIL_SELECTOR = "#username"
-    DEFAULT_PASSWORD_SELECTOR = "#password"
-    DEFAULT_SUBMIT_SELECTOR = 'button[type="submit"]'
-    DEFAULT_REMEMBER_SELECTOR = 'input[name="rememberMeOptIn"]'
+    EMAIL_SELECTORS = [
+        "#username",
+        "input[name='session_key']",
+        "input[type='email']",
+        "input[aria-label='Email or phone']",
+        "input[aria-label='Email']",
+    ]
+    PASSWORD_SELECTORS = [
+        "#password",
+        "input[name='session_password']",
+        "input[type='password']",
+        "input[aria-label='Password']",
+    ]
+    SUBMIT_SELECTORS = [
+        'button[type="submit"]',
+        "button[data-litms-control-urn='login-submit']",
+        ".login__action button",
+        "button.btn__primary--large",
+    ]
 
     def __init__(
         self,
@@ -31,10 +46,6 @@ class LinkedInLogin:
         login_timeout: int = 60000,
     ):
         self.credentials = credentials
-        self.email_selector = email_selector or self.DEFAULT_EMAIL_SELECTOR
-        self.password_selector = password_selector or self.DEFAULT_PASSWORD_SELECTOR
-        self.submit_selector = submit_selector or self.DEFAULT_SUBMIT_SELECTOR
-        self.remember_selector = remember_selector or self.DEFAULT_REMEMBER_SELECTOR
         self.login_timeout = login_timeout
 
     def login(self, page: Page) -> bool:
@@ -71,29 +82,40 @@ class LinkedInLogin:
             logger.error("login_page_load_failed", error=str(e), url=self.LOGIN_URL)
             return False
 
+    def _find_element(self, page: Page, selectors: list, timeout: int = 5000) -> Optional[str]:
+        for sel in selectors:
+            try:
+                loc = page.locator(sel)
+                if loc.count() > 0 and loc.first.is_visible():
+                    return sel
+            except Exception:
+                continue
+        return None
+
     def _fill_credentials(self, page: Page) -> bool:
         try:
-            page.wait_for_selector(self.email_selector, timeout=10000)
+            page.wait_for_load_state("domcontentloaded")
+            page.wait_for_timeout(2000)
 
-            page.fill(self.email_selector, "")
+            email_sel = self._find_element(page, self.EMAIL_SELECTORS, timeout=10000)
+            if not email_sel:
+                logger.error("email_field_not_found", selectors=self.EMAIL_SELECTORS, url=page.url)
+                return False
+
+            page.fill(email_sel, "")
             for char in self.credentials.email:
-                page.type(self.email_selector, char, delay=random.randint(50, 150))
-            logger.info(
-                "email_filled",
-                selector=self.email_selector,
-                email_masked=self.credentials.mask_email(),
-            )
+                page.type(email_sel, char, delay=random.randint(50, 150))
+            logger.info("email_filled", selector=email_sel, email_masked=self.credentials.mask_email())
 
-            page.fill(self.password_selector, "")
+            password_sel = self._find_element(page, self.PASSWORD_SELECTORS, timeout=5000)
+            if not password_sel:
+                logger.error("password_field_not_found", selectors=self.PASSWORD_SELECTORS)
+                return False
+
+            page.fill(password_sel, "")
             for char in self.credentials.password:
-                page.type(self.password_selector, char, delay=random.randint(50, 150))
-            logger.info("password_filled", selector=self.password_selector)
-
-            try:
-                page.check(self.remember_selector)
-                logger.debug("remember_me_checked", selector=self.remember_selector)
-            except Exception:
-                logger.debug("remember_me_not_found", selector=self.remember_selector)
+                page.type(password_sel, char, delay=random.randint(50, 150))
+            logger.info("password_filled", selector=password_sel)
 
             return True
         except Exception as e:
@@ -102,14 +124,15 @@ class LinkedInLogin:
 
     def _submit_login(self, page: Page) -> bool:
         try:
+            submit_sel = self._find_element(page, self.SUBMIT_SELECTORS, timeout=5000)
+            if not submit_sel:
+                logger.error("submit_button_not_found", selectors=self.SUBMIT_SELECTORS)
+                return False
+
             start = time.time()
-            page.click(self.submit_selector)
+            page.click(submit_sel)
             elapsed_ms = int((time.time() - start) * 1000)
-            logger.info(
-                "login_submitted",
-                selector=self.submit_selector,
-                wait_time_ms=elapsed_ms,
-            )
+            logger.info("login_submitted", selector=submit_sel, wait_time_ms=elapsed_ms)
             return True
         except Exception as e:
             logger.error("login_submit_failed", error=str(e))
