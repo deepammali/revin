@@ -1,0 +1,9 @@
+# Core
+playwright
+pydantic
+structlog
+python-dotenv
+
+# Web
+fastapi
+uvicorn[standard]

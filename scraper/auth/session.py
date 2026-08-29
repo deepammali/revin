@@ -102,7 +102,12 @@ class SessionManager:
             kwargs["locale"] = locale
         if timezone_id:
             kwargs["timezone_id"] = timezone_id
-        return browser.new_context(**kwargs)
+        context = browser.new_context(**kwargs)
+
+        from scraper.browser import STEALTH_JS
+        context.add_init_script(STEALTH_JS)
+
+        return context
 
     def _validate_context(self, context: BrowserContext) -> bool:
         try:

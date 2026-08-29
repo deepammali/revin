@@ -1,10 +1,9 @@
 {
-  "url": "https://www.linkedin.com/in/deepammali/",
+  "url": "https://www.linkedin.com/in/deepammali",
   "status": "failed",
-  "error": "Authwall detected - cookies invalid or expired",
-  "failure_reason": "authwall",
+  "error": "Challenge detected: captcha",
+  "failure_reason": "captcha",
   "diagnostics": {
-    "final_url": "https://www.linkedin.com/authwall?trk=bf&trkInfo=AQE60pYAzmbHtAAAAaBMljrIjsgSWy2_oDBieDNWthEFbwMNtb3fD1h80VUdN1dIclA3wZynikKJ5hXp-aom-1h_lf1cAOAxIwZ13pW8bdsFGT-Ol3ly-Y0yVT4HBy0WLrPGDSM=&original_referer=&sessionRedirect=https%3A%2F%2Fwww.linkedin.com%2Fin%2Fdeepammali%2F",
-    "title": "Sign In | LinkedIn"
+    "url": "https://www.linkedin.com/in/deepammali/"
   }
 }

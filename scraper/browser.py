@@ -8,6 +8,51 @@ from .config import BrowserConfig, DEFAULT_CONFIG
 
 logger = logging.getLogger(__name__)
 
+STEALTH_JS = """
+// Override navigator.webdriver
+Object.defineProperty(navigator, 'webdriver', {
+    get: () => undefined
+});
+
+// Override navigator.plugins
+Object.defineProperty(navigator, 'plugins', {
+    get: () => [1, 2, 3, 4, 5]
+});
+
+// Override navigator.languages
+Object.defineProperty(navigator, 'languages', {
+    get: () => ['en-US', 'en']
+});
+
+// Override chrome runtime
+window.chrome = {
+    runtime: {},
+    loadTimes: function() {},
+    csi: function() {},
+    app: {}
+};
+
+// Override permissions
+const originalQuery = window.navigator.permissions.query;
+window.navigator.permissions.query = (parameters) => (
+    parameters.name === 'notifications' ?
+        Promise.resolve({ state: Notification.permission }) :
+        originalQuery(parameters)
+);
+
+// WebGL vendor and renderer
+const getParameter = WebGLRenderingContext.prototype.getParameter;
+WebGLRenderingContext.prototype.getParameter = function(parameter) {
+    if (parameter === 37445) {
+        return 'Intel Inc.';
+    }
+    if (parameter === 37446) {
+        return 'Intel Iris OpenGL Engine';
+    }
+    return getParameter.apply(this, arguments);
+};
+"""
+
 
 class ViewportDict(TypedDict):
     width: int
@@ -45,6 +90,7 @@ class BrowserManager:
             timezone_id=self.config.timezone_id,
             **kwargs,
         )
+        context.add_init_script(STEALTH_JS)
         try:
             yield context
         finally:
@@ -69,13 +115,15 @@ class BrowserManager:
     def create_context(self, **kwargs) -> BrowserContext:
         assert self._browser is not None
         viewport = ViewportDict(width=self.config.viewport["width"], height=self.config.viewport["height"])
-        return self._browser.new_context(
+        context = self._browser.new_context(
             user_agent=self.config.user_agent,
             viewport=viewport,
             locale=self.config.locale,
             timezone_id=self.config.timezone_id,
             **kwargs,
         )
+        context.add_init_script(STEALTH_JS)
+        return context
 
 
 def navigate_and_wait(
