@@ -32,6 +32,8 @@ class LinkedInLogin:
         "button[type='submit']:visible",
         'button[type="submit"]',
         "button[data-litms-control-urn='login-submit']",
+        "button:has-text('Sign in'):visible",
+        "button:has-text('Sign in')",
     ]
 
     def __init__(
@@ -132,8 +134,13 @@ class LinkedInLogin:
         try:
             submit_sel = self._find_element(page, self.SUBMIT_SELECTORS, timeout=5000)
             if not submit_sel:
-                logger.error("submit_button_not_found", selectors=self.SUBMIT_SELECTORS)
-                return False
+                try:
+                    page.locator("form").first.evaluate("el => el.submit()")
+                    logger.info("login_submitted_via_form")
+                    return True
+                except Exception:
+                    logger.error("submit_button_not_found", selectors=self.SUBMIT_SELECTORS)
+                    return False
 
             start = time.time()
             page.click(submit_sel)
