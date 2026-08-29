@@ -17,23 +17,21 @@ class LinkedInLogin:
     FEED_URL = "https://www.linkedin.com/feed/"
 
     EMAIL_SELECTORS = [
+        "input[type='email']:visible",
+        "input[type='email']",
         "#username",
         "input[name='session_key']",
-        "input[type='email']",
-        "input[aria-label='Email or phone']",
-        "input[aria-label='Email']",
     ]
     PASSWORD_SELECTORS = [
+        "input[type='password']:visible",
+        "input[type='password']",
         "#password",
         "input[name='session_password']",
-        "input[type='password']",
-        "input[aria-label='Password']",
     ]
     SUBMIT_SELECTORS = [
+        "button[type='submit']:visible",
         'button[type="submit"]',
         "button[data-litms-control-urn='login-submit']",
-        ".login__action button",
-        "button.btn__primary--large",
     ]
 
     def __init__(
@@ -86,8 +84,16 @@ class LinkedInLogin:
         for sel in selectors:
             try:
                 loc = page.locator(sel)
-                if loc.count() > 0 and loc.first.is_visible():
-                    return sel
+                count = loc.count()
+                if count == 0:
+                    continue
+                if count == 1:
+                    if loc.first.is_visible():
+                        return sel
+                else:
+                    for i in range(count):
+                        if loc.nth(i).is_visible():
+                            return sel
             except Exception:
                 continue
         return None
