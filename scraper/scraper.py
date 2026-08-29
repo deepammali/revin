@@ -135,6 +135,13 @@ class LinkedInScraper:
 
                 final_url = page.url
                 final_title = page.title()
+
+                try:
+                    context.storage_state(path="storage_state.json")
+                    logger.info("session_refreshed", path="storage_state.json")
+                except Exception as e:
+                    logger.error("session_refresh_failed", error=str(e))
+
                 context.close()
 
                 result = ScrapeResult(

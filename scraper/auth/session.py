@@ -44,18 +44,53 @@ class SessionManager:
         locale: Optional[str] = None,
         timezone_id: Optional[str] = None,
     ) -> BrowserContext:
+        # Priority 1: storage_state.json (cookies + localStorage + sessionStorage)
         if self.storage_state_path.exists():
-            logger.info("session_load_attempt", path=str(self.storage_state_path))
+            logger.info("storage_state_load_attempt", path=str(self.storage_state_path))
             try:
-                context = browser.new_context(storage_state=str(self.storage_state_path))
+                context = browser.new_context(
+                    storage_state=str(self.storage_state_path),
+                    user_agent=user_agent,
+                    viewport=viewport,
+                    locale=locale,
+                    timezone_id=timezone_id,
+                )
+                from scraper.browser import STEALTH_JS
+                context.add_init_script(STEALTH_JS)
+
                 if self._validate_context(context):
-                    logger.info("session_validated", path=str(self.storage_state_path))
+                    logger.info("storage_state_validated")
                     return context
-                logger.warning("session_invalid", path=str(self.storage_state_path))
+                logger.warning("storage_state_invalid", path=str(self.storage_state_path))
                 context.close()
             except Exception as e:
-                logger.warning("session_load_failed", error=str(e))
+                logger.warning("storage_state_load_failed", error=str(e))
 
+        # Priority 2: storage_state.json from login session
+        login_state = Path("data/login_session.json")
+        if login_state.exists():
+            logger.info("login_session_load_attempt", path=str(login_state))
+            try:
+                context = browser.new_context(
+                    storage_state=str(login_state),
+                    user_agent=user_agent,
+                    viewport=viewport,
+                    locale=locale,
+                    timezone_id=timezone_id,
+                )
+                from scraper.browser import STEALTH_JS
+                context.add_init_script(STEALTH_JS)
+
+                if self._validate_context(context):
+                    logger.info("login_session_validated")
+                    self._save_session(context)
+                    return context
+                logger.warning("login_session_invalid")
+                context.close()
+            except Exception as e:
+                logger.warning("login_session_load_failed", error=str(e))
+
+        # Priority 3: raw cookies (fallback, less reliable)
         if self.cookie_file.exists():
             logger.info("cookie_file_attempt", path=str(self.cookie_file))
             try:
@@ -72,6 +107,7 @@ class SessionManager:
             except Exception as e:
                 logger.warning("cookie_session_failed", error=str(e))
 
+        # Priority 4: fresh login
         logger.info("session_creating_new_via_login")
         context = self._create_context(browser, user_agent, viewport, locale, timezone_id)
         page = context.new_page()
