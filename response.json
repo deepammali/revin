@@ -1,12 +1,53 @@
 {
   "header": {
-    "name": "",
-    "headline": "",
-    "location": "",
+    "name": "Deepam Mali",
+    "headline": "Software Engineer",
+    "location": "Pune/Pimpri-Chinchwad Area",
     "profile_picture_url": ""
   },
   "about": "Deepam Mali\n\nVerify in 2 minutes \n\nSoftware Engineer\n\nPune/Pimpri-Chinchwad Area\n\n·\n\nContact info\n\n500+ connections\n\nOpen to\nAdd section\nEnhance profile\nResources\nSuggested for you\n\nPrivate to you\n\nAdd a profile photo to help others recognize you\n\nMembers with a profile photo receive up to 2.3 times as many profile views.\n\nAdd photo\nAnalytics\n\nPrivate to you\n\n19 profile views\n\nDiscover who’s viewed your profile.\n\n0 post impressions\n\nStart a post to increase engagement.\n\nPast 7 days\n\n7 search appearances\n\nSee how often you appear in search results.\n\nShow all\nAbout\n\nWith interest in technology, I am currently a final year student at GHRCE, Nagpur.\nI am pursuing my Bachleor's in Information Technology (B. Tech.).\n\nI am constantly in a learning and building mode.\n\nI am looking for ways to contribute through my skills.\n… more\n\nActivity\n\n599 followers\n\nCreate a post\n\nYou haven’t posted yet\n\nPosts you share will be displayed here.\n\nShow all\nExperience\n\nSoftware Engineer\n\nFreightFox · Full-time\n\nJun 2023 - Nov 2024 · 1 yr 6 mos\n\nIndia\n\nSoftware Engineering Virtual Experience\n\nJPMorgan Chase & Co. · Internship\n\nOct 2022 - Nov 2022 · 2 mos",
-  "experience": [],
+  "experience": [
+    {
+      "title": "Software Engineer",
+      "company": "FreightFox",
+      "location": "India",
+      "start_date": "",
+      "end_date": "",
+      "description": "",
+      "duration": "Jun 2023 - Nov 2024 · 1 yr 6 mos",
+      "employment_type": "Full-time"
+    },
+    {
+      "title": "Software Engineering Virtual Experience",
+      "company": "JPMorgan Chase & Co.",
+      "location": "",
+      "start_date": "",
+      "end_date": "",
+      "description": "",
+      "duration": "Oct 2022 - Nov 2022 · 2 mos",
+      "employment_type": "Internship"
+    },
+    {
+      "title": "Ramesh & 2 other connections follow this page",
+      "company": "",
+      "location": "",
+      "start_date": "",
+      "end_date": "",
+      "description": "",
+      "duration": "",
+      "employment_type": ""
+    },
+    {
+      "title": "ROHIT & 237 other connections follow this page",
+      "company": "",
+      "location": "",
+      "start_date": "",
+      "end_date": "",
+      "description": "",
+      "duration": "",
+      "employment_type": ""
+    }
+  ],
   "education": [],
   "skills": [],
   "recommendations": [],
@@ -21,14 +62,18 @@
     "has_contact_link": true
   },
   "metadata": {
-    "timestamp": "2026-08-29T10:11:33.159222",
+    "timestamp": "2026-08-29T12:31:24.276580",
     "url": "https://www.linkedin.com/in/deepammali/",
     "status": "complete",
     "extracted_fields": [
-      "about"
+      "header.name",
+      "header.headline",
+      "header.location",
+      "about",
+      "experience"
     ],
     "warnings": [],
     "selector_version": "1.0",
-    "duration_ms": 12420
+    "duration_ms": 10829
   }
 }

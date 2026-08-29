@@ -68,9 +68,8 @@ class LinkedInScraper:
             self.session_manager = None
 
     def _clean_url(self, url: str) -> str:
-        match = re.search(r"linkedin\.com/in/([^/?]+)", url)
-        if match:
-            username = match.group(1)
+        username = self._extract_slug(url)
+        if username is not url:
             return f"https://www.linkedin.com/in/{username}/"
         return url
 
