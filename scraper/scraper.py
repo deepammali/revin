@@ -137,8 +137,9 @@ class LinkedInScraper:
                 final_title = page.title()
 
                 try:
-                    context.storage_state(path="storage_state.json")
-                    logger.info("session_refreshed", path="storage_state.json")
+                    state_path = self.config.auth.storage_state_path
+                    context.storage_state(path=state_path)
+                    logger.info("session_refreshed", path=state_path)
                 except Exception as e:
                     logger.error("session_refresh_failed", error=str(e))
 

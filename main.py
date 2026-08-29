@@ -194,7 +194,14 @@ def run_login(args, logger):
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=config.auth.headless)
-        context = browser.new_context()
+        context = browser.new_context(
+            user_agent=config.browser.user_agent,
+            viewport={"width": config.browser.viewport["width"], "height": config.browser.viewport["height"]},
+            locale=config.browser.locale,
+            timezone_id=config.browser.timezone_id,
+        )
+        from scraper.browser import STEALTH_JS
+        context.add_init_script(STEALTH_JS)
         page = context.new_page()
 
         if login_flow.login(page):

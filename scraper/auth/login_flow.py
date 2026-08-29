@@ -7,7 +7,6 @@ from playwright.sync_api import Page
 
 from scraper.logging_config import get_logger
 from scraper.auth.credentials import Credentials, AuthenticationError
-from scraper.auth.challenges import detect_challenge
 
 logger = get_logger("auth.login")
 
