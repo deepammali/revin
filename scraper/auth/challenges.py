@@ -49,9 +49,9 @@ class Challenge:
 def _is_authwall(page: Page, url: str, title: str) -> bool:
     if "authwall" in url:
         return True
-    if "login" in url and "linkedin.com" in url:
+    if "login" in url and "linkedin.com" in url and "/login" != url.rstrip("/").split("linkedin.com")[-1]:
         return True
-    if "sign" in title and ("linkedin" in title or "up" in title):
+    if "sign" in title and ("linkedin" in title or "up" in title) and "login" not in url:
         return True
 
     for selector in AUTHWALL_SELECTORS:

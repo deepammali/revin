@@ -169,21 +169,17 @@ class LinkedInLogin:
             title = page.title()
             logger.info("login_page_settled", url=url, title=title)
 
-            challenge = detect_challenge(page)
-            if challenge:
-                logger.warning("challenge_detected", type=challenge.type, url=url, title=title)
-                return False
-
             if "feed" in url or "/in/" in url:
                 logger.info("login_success", final_url=url, title=title)
                 return True
 
+            error_text = self._get_login_error(page)
+            if error_text:
+                logger.error("login_error_from_linkedin", error=error_text)
+                return False
+
             if self._is_login_page(url, title):
-                error_text = self._get_login_error(page)
-                if error_text:
-                    logger.error("login_error_from_linkedin", error=error_text)
-                else:
-                    logger.error("still_on_login_page_no_error", url=url)
+                logger.error("still_on_login_page", url=url)
                 return False
 
             logger.warning("login_uncertain", url=url, title=title)
