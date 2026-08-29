@@ -1,15 +1,16 @@
-import logging
 import re
 import time
 from dataclasses import dataclass
 from typing import Optional
 
-from playwright.sync_api import BrowserContext, Page
+from playwright.sync_api import Page
 
-from .auth import load_cookies, validate_cookies, add_cookies_to_context
-from .browser import BrowserManager, navigate_and_wait, scroll_to_bottom
-from .config import DEFAULT_CONFIG, ScraperConfig
-from .extractors import (
+from scraper.auth.credentials import Credentials, AuthenticationError
+from scraper.auth.session import SessionManager
+from scraper.auth.challenges import detect_challenge
+from scraper.browser import BrowserManager, scroll_to_bottom
+from scraper.config import DEFAULT_CONFIG, ScraperConfig
+from scraper.extractors import (
     extract_header,
     extract_about,
     extract_experience,
@@ -21,10 +22,13 @@ from .extractors import (
     extract_contact_info,
     extract_profile_picture,
 )
-from .models import ProfileData, ScrapeResult
-from .rate_limiter import DEFAULT_RATE_LIMITER, RateLimiter
+from scraper.human_behavior import pre_scrape_behavior
+from scraper.logging_config import get_logger
+from scraper.models import ProfileData, ScrapeResult
+from scraper.rate_limiter import DEFAULT_RATE_LIMITER, RateLimiter
+from scraper.storage import ProfileStorage
 
-logger = logging.getLogger(__name__)
+logger = get_logger("scraper")
 
 
 @dataclass
@@ -37,14 +41,30 @@ class ScraperContext:
 class LinkedInScraper:
     def __init__(
         self,
-        cookie_file: str,
+        cookie_file: str = "cookies.json",
         config: Optional[ScraperConfig] = None,
         rate_limiter: Optional[RateLimiter] = None,
+        credentials: Optional[Credentials] = None,
+        storage: Optional[ProfileStorage] = None,
     ):
-        self.cookie_file = cookie_file
         self.config = config or DEFAULT_CONFIG
         self.browser_manager = BrowserManager(self.config.browser)
         self.rate_limiter = rate_limiter or DEFAULT_RATE_LIMITER
+        self.storage = storage or ProfileStorage()
+
+        if credentials:
+            self.session_manager = SessionManager(
+                credentials=credentials,
+                storage_state_path=self.config.auth.storage_state_path,
+                cookie_file=cookie_file,
+                email_selector=self.config.auth.email_selector,
+                password_selector=self.config.auth.password_selector,
+                submit_selector=self.config.auth.submit_selector,
+                remember_selector=self.config.auth.remember_selector,
+                login_timeout=self.config.auth.login_timeout,
+            )
+        else:
+            self.session_manager = None
 
     def _clean_url(self, url: str) -> str:
         match = re.search(r"linkedin\.com/in/([^/?]+)", url)
@@ -53,114 +73,164 @@ class LinkedInScraper:
             return f"https://www.linkedin.com/in/{username}/"
         return url
 
-    def _validate_auth(self) -> Optional[str]:
-        cookies = load_cookies(self.cookie_file)
-        result = validate_cookies(cookies)
-        for warning in result.warnings:
-            logger.warning(warning)
-        if not result.valid:
-            return f"Missing critical cookies: {', '.join(result.missing_critical)}"
-        return None
+    def _extract_slug(self, url: str) -> str:
+        match = re.search(r"linkedin\.com/in/([^/?]+)", url)
+        if match:
+            return match.group(1)
+        return url
 
     def scrape_profile(self, url: str) -> ScrapeResult:
         clean_url = self._clean_url(url)
+        slug = self._extract_slug(clean_url)
         start_time = time.time()
 
-        auth_error = self._validate_auth()
-        if auth_error:
-            return ScrapeResult(
-                success=False,
-                error=auth_error,
-                failure_reason="invalid_cookies",
-                diagnostics={"url": clean_url},
-            )
-
-        cookies = load_cookies(self.cookie_file)
-
-        # Rate limiting
-        self.rate_limiter.wait()
+        logger.info("scrape_started", url=clean_url, slug=slug)
 
         try:
             with self.browser_manager as bm:
-                context = bm.create_context()
-                add_cookies_to_context(context, cookies)
+                if self.session_manager:
+                    logger.info("session_creating")
+                    context = self.session_manager.get_context(
+                        bm._browser,
+                        user_agent=self.config.browser.user_agent,
+                        viewport=self.config.browser.viewport,
+                        locale=self.config.browser.locale,
+                        timezone_id=self.config.browser.timezone_id,
+                    )
+                else:
+                    logger.info("context_creating_no_auth")
+                    context = bm.create_context()
 
                 page = context.new_page()
+                logger.info("page_created")
 
-                if not navigate_and_wait(page, "https://www.linkedin.com", wait_until="domcontentloaded"):
-                    return ScrapeResult(
-                        success=False,
-                        error="Failed to load LinkedIn homepage",
-                        failure_reason="navigation_failed",
-                        diagnostics={"url": "https://www.linkedin.com"},
+                if not self._navigate_to_profile(page, clean_url):
+                    context.close()
+                    return self._failed_result(clean_url, "navigation_failed", "Failed to load profile")
+
+                logger.info("page_loaded", url=page.url, title=page.title())
+
+                challenge = detect_challenge(page)
+                if challenge:
+                    logger.warning("challenge_detected", type=challenge.type, url=page.url)
+                    context.close()
+                    return self._failed_result(
+                        clean_url,
+                        challenge.type,
+                        f"Challenge detected: {challenge.type}",
                     )
 
-                if not navigate_and_wait(page, clean_url, wait_until="domcontentloaded"):
-                    return ScrapeResult(
-                        success=False,
-                        error=f"Failed to load profile: {clean_url}",
-                        failure_reason="navigation_failed",
-                        diagnostics={"url": clean_url},
-                    )
-
-                page.wait_for_timeout(3000)
-
-                if self._is_authwall(page):
-                    return ScrapeResult(
-                        success=False,
-                        error="Authwall detected - cookies invalid or expired",
-                        failure_reason="authwall",
-                        diagnostics={"final_url": page.url, "title": page.title()},
-                    )
-
-                if self._is_profile_not_found(page):
-                    return ScrapeResult(
-                        success=False,
-                        error="Profile not found or private",
-                        failure_reason="profile_not_found",
-                        diagnostics={"final_url": page.url, "title": page.title()},
-                    )
-
-                scroll_to_bottom(page, self.config.browser.scroll_pause)
+                pre_scrape_behavior(page)
 
                 profile = ProfileData()
                 profile.metadata.url = clean_url
 
-                ctx = ScraperContext(page=page, profile=profile, start_time=start_time)
-
-                extract_header(page, profile)
-                extract_about(page, profile)
-                extract_experience(page, profile)
-                extract_education(page, profile)
-                extract_skills(page, profile)
-                extract_recommendations(page, profile)
-                extract_projects(page, profile)
-                extract_honors(page, profile)
-                extract_contact_info(page, profile)
-                extract_profile_picture(page, profile)
+                logger.info("extraction_started")
+                self._extract_all(page, profile)
 
                 profile.metadata.duration_ms = int((time.time() - start_time) * 1000)
-                profile.metadata.status = "complete" if profile.metadata.extracted_fields else "partial"
-
-                context.close()
-
-                return ScrapeResult(
-                    success=True,
-                    profile=profile,
-                    diagnostics={"final_url": page.url, "title": page.title()},
+                profile.metadata.status = (
+                    "complete" if profile.metadata.extracted_fields else "partial"
                 )
 
+                final_url = page.url
+                final_title = page.title()
+                context.close()
+
+                result = ScrapeResult(
+                    success=True,
+                    profile=profile,
+                    diagnostics={"final_url": final_url, "title": final_title},
+                )
+
+                logger.info(
+                    "scrape_completed",
+                    status=profile.metadata.status,
+                    extracted_fields=profile.metadata.extracted_fields,
+                    duration_ms=profile.metadata.duration_ms,
+                )
+
+                try:
+                    profile_id = self.storage.save_profile(
+                        profile_data=profile.to_dict(),
+                        url=clean_url,
+                        metadata=profile.metadata.__dict__,
+                    )
+                    logger.info("profile_saved", profile_id=profile_id)
+                except Exception as e:
+                    logger.error("profile_save_failed", error=str(e))
+
+                return result
+
+        except AuthenticationError as e:
+            logger.error("auth_error", error=str(e))
+            return self._failed_result(clean_url, "auth_failed", str(e))
         except Exception as e:
-            logger.exception("Scraping failed")
-            return ScrapeResult(
-                success=False,
-                error=str(e),
-                failure_reason="exception",
-                diagnostics={"url": clean_url, "exception": type(e).__name__},
+            logger.exception("scrape_failed", error=str(e), url=clean_url)
+            return self._failed_result(clean_url, "exception", str(e))
+
+    def _navigate_to_profile(self, page: Page, url: str) -> bool:
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=self.config.browser.timeout)
+            page.wait_for_timeout(3000)
+            return True
+        except Exception as e:
+            logger.error("navigation_failed", url=url, error=str(e))
+            return False
+
+    def _extract_all(self, page: Page, profile: ProfileData) -> None:
+        extractors = [
+            ("header", extract_header),
+            ("about", extract_about),
+            ("experience", extract_experience),
+            ("education", extract_education),
+            ("skills", extract_skills),
+            ("recommendations", extract_recommendations),
+            ("projects", extract_projects),
+            ("honors", extract_honors),
+            ("contact_info", extract_contact_info),
+            ("profile_picture", extract_profile_picture),
+        ]
+
+        for name, extractor in extractors:
+            try:
+                start = time.time()
+                extractor(page, profile)
+                elapsed_ms = int((time.time() - start) * 1000)
+                fields_found = [
+                    f for f in profile.metadata.extracted_fields if name in f
+                ]
+                logger.debug(
+                    "extraction_completed",
+                    section=name,
+                    fields_found=fields_found,
+                    duration_ms=elapsed_ms,
+                )
+            except Exception as e:
+                logger.error("extraction_failed", section=name, error=str(e))
+
+    def _failed_result(self, url: str, reason: str, error: str) -> ScrapeResult:
+        slug = self._extract_slug(url)
+        try:
+            self.storage.save_profile(
+                profile_data={"header": {}, "about": "", "experience": [], "education": [], "skills": []},
+                url=url,
+                metadata={
+                    "status": "failed",
+                    "error": error,
+                    "failure_reason": reason,
+                    "extracted_fields": [],
+                    "warnings": [],
+                    "duration_ms": 0,
+                    "diagnostics": {},
+                },
             )
+        except Exception as e:
+            logger.error("failed_profile_save_error", error=str(e))
 
-    def _is_authwall(self, page: Page) -> bool:
-        return "authwall" in page.url or page.title() == "Sign In | LinkedIn"
-
-    def _is_profile_not_found(self, page: Page) -> bool:
-        return "Profile Not Found" in page.title() or "may be private" in page.content()
+        return ScrapeResult(
+            success=False,
+            error=error,
+            failure_reason=reason,
+            diagnostics={"url": url},
+        )

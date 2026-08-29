@@ -1,8 +1,11 @@
 from .scraper import LinkedInScraper
 from .models import ProfileData, ScrapeResult
-from .config import ScraperConfig, BrowserConfig, SelectorConfig, DEFAULT_CONFIG
+from .config import ScraperConfig, BrowserConfig, SelectorConfig, AuthConfig, RateLimitConfig, DEFAULT_CONFIG
+from .storage import ProfileStorage, StoredProfile
+from .auth import Credentials, SessionManager
+from .rate_limiter import RateLimiter, RateLimitExceeded
 
-__version__ = "2.0.0"
+__version__ = "3.0.0"
 
 __all__ = [
     "LinkedInScraper",
@@ -11,5 +14,13 @@ __all__ = [
     "ScraperConfig",
     "BrowserConfig",
     "SelectorConfig",
+    "AuthConfig",
+    "RateLimitConfig",
     "DEFAULT_CONFIG",
+    "ProfileStorage",
+    "StoredProfile",
+    "Credentials",
+    "SessionManager",
+    "RateLimiter",
+    "RateLimitExceeded",
 ]

@@ -3,7 +3,6 @@ __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
-*.pyc
 
 # Environment
 .env
@@ -23,8 +22,10 @@ Thumbs.db
 
 # Project specific
 cookies.json
+storage_state.json
 response.json
 *.log
+data/profiles.db
 
 # aider
 .aider*

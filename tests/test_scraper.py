@@ -9,6 +9,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from scraper import LinkedInScraper
 from scraper.auth import load_cookies
+from scraper.auth.credentials import Credentials
+from scraper.auth.challenges import detect_challenge, Challenge
 from scraper.config import DEFAULT_CONFIG
 from scraper.extractors import (
     extract_header,
@@ -22,7 +24,10 @@ from scraper.extractors import (
     extract_contact_info,
     extract_profile_picture,
 )
+from scraper.human_behavior import human_type, human_scroll
 from scraper.models import ProfileData
+from scraper.rate_limiter import RateLimiter, RateLimitExceeded
+from scraper.storage import ProfileStorage
 
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "profile.html"
@@ -49,6 +54,12 @@ def page(browser):
 @pytest.fixture
 def profile():
     return ProfileData()
+
+
+@pytest.fixture
+def storage(tmp_path):
+    db_path = tmp_path / "test.db"
+    return ProfileStorage(db_path=db_path)
 
 
 class TestURLCleaning:
@@ -188,3 +199,125 @@ class TestConfig:
     def test_default_config_has_browser_config(self):
         assert DEFAULT_CONFIG.browser is not None
         assert DEFAULT_CONFIG.browser.timeout > 0
+
+    def test_default_config_has_auth_config(self):
+        assert DEFAULT_CONFIG.auth is not None
+        assert DEFAULT_CONFIG.auth.storage_state_path == "storage_state.json"
+
+    def test_default_config_has_rate_limit(self):
+        assert DEFAULT_CONFIG.rate_limit is not None
+        assert DEFAULT_CONFIG.rate_limit.daily_limit == 50
+
+
+class TestCredentials:
+    def test_mask_email(self):
+        creds = Credentials(email="john.doe@example.com", password="pass")
+        assert creds.mask_email() == "jo***@example.com"
+
+    def test_mask_short_email(self):
+        creds = Credentials(email="ab@example.com", password="pass")
+        assert creds.mask_email() == "a***@example.com"
+
+
+class TestRateLimiter:
+    def test_rate_limiter_init(self):
+        limiter = RateLimiter(daily_limit=10, hourly_limit=5)
+        status = limiter.get_status()
+        assert status["daily_limit"] == 10
+        assert status["hourly_limit"] == 5
+        assert status["requests_today"] == 0
+
+    def test_rate_limiter_reset(self):
+        limiter = RateLimiter()
+        limiter.wait()
+        limiter.reset()
+        status = limiter.get_status()
+        assert status["requests_today"] == 0
+
+    def test_rate_limiter_daily_limit(self):
+        limiter = RateLimiter(daily_limit=2, min_delay=0, max_delay=0)
+        limiter.wait()
+        limiter.wait()
+        with pytest.raises(RateLimitExceeded):
+            limiter.wait()
+
+
+class TestStorage:
+    def test_save_and_get_profile(self, storage):
+        profile_data = {
+            "header": {"name": "Test User", "headline": "Engineer"},
+            "about": "Test about",
+            "experience": [{"title": "Engineer", "company": "Acme"}],
+            "education": [],
+            "skills": [{"name": "Python"}],
+        }
+        metadata = {"status": "complete", "extracted_fields": ["header.name"], "warnings": [], "duration_ms": 1000}
+
+        profile_id = storage.save_profile(profile_data, "https://www.linkedin.com/in/testuser/", metadata)
+        assert profile_id > 0
+
+        profile = storage.get_profile(slug="testuser")
+        assert profile is not None
+        assert profile.name == "Test User"
+        assert profile.headline == "Engineer"
+
+    def test_search_profiles(self, storage):
+        storage.save_profile(
+            {"header": {"name": "Alice", "headline": "Dev"}, "experience": [{"company": "Google"}], "education": [], "skills": []},
+            "https://www.linkedin.com/in/alice/",
+            {"status": "complete", "extracted_fields": ["header.name"], "warnings": [], "duration_ms": 500},
+        )
+        storage.save_profile(
+            {"header": {"name": "Bob", "headline": "PM"}, "experience": [{"company": "Meta"}], "education": [], "skills": []},
+            "https://www.linkedin.com/in/bob/",
+            {"status": "complete", "extracted_fields": ["header.name"], "warnings": [], "duration_ms": 500},
+        )
+
+        results = storage.search_profiles(name="Alice")
+        assert len(results) == 1
+        assert results[0].name == "Alice"
+
+        results = storage.search_profiles(company="Meta")
+        assert len(results) == 1
+        assert results[0].name == "Bob"
+
+    def test_get_stats(self, storage):
+        storage.save_profile(
+            {"header": {"name": "A"}, "experience": [], "education": [], "skills": []},
+            "https://www.linkedin.com/in/a/",
+            {"status": "complete", "extracted_fields": [], "warnings": [], "duration_ms": 100},
+        )
+        storage.save_profile(
+            {"header": {"name": "B"}, "experience": [], "education": [], "skills": []},
+            "https://www.linkedin.com/in/b/",
+            {"status": "failed", "error": "test", "extracted_fields": [], "warnings": [], "duration_ms": 100},
+        )
+
+        stats = storage.get_stats()
+        assert stats["total_profiles"] == 2
+        assert stats["successful"] == 1
+        assert stats["failed"] == 1
+
+    def test_delete_profile(self, storage):
+        storage.save_profile(
+            {"header": {"name": "Del"}, "experience": [], "education": [], "skills": []},
+            "https://www.linkedin.com/in/del/",
+            {"status": "complete", "extracted_fields": [], "warnings": [], "duration_ms": 100},
+        )
+
+        profile = storage.get_profile(slug="del")
+        assert profile is not None
+
+        storage.delete_profile(profile.id)
+        assert storage.get_profile(slug="del") is None
+
+    def test_scrape_history(self, storage):
+        storage.save_profile(
+            {"header": {"name": "Hist"}, "experience": [], "education": [], "skills": []},
+            "https://www.linkedin.com/in/hist/",
+            {"status": "complete", "extracted_fields": [], "warnings": [], "duration_ms": 100},
+        )
+
+        history = storage.get_scrape_history()
+        assert len(history) == 1
+        assert history[0]["status"] == "complete"
