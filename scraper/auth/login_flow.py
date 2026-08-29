@@ -7,6 +7,7 @@ from playwright.sync_api import Page
 
 from scraper.logging_config import get_logger
 from scraper.auth.credentials import Credentials, AuthenticationError
+from scraper.auth.challenges import detect_challenge
 
 logger = get_logger("auth.login")
 
@@ -133,22 +134,15 @@ class LinkedInLogin:
         try:
             submit_sel = self._find_element(page, self.SUBMIT_SELECTORS, timeout=5000)
             if submit_sel:
-                start = time.time()
-                page.click(submit_sel)
-                elapsed_ms = int((time.time() - start) * 1000)
-                logger.info("login_submitted", selector=submit_sel, wait_time_ms=elapsed_ms)
-                return True
+                # Button is type="button" — use Enter key on password field instead
+                pass_sel = self._find_element(page, self.PASSWORD_SELECTORS, timeout=3000)
+                if pass_sel:
+                    page.locator(pass_sel).first.focus()
+                    page.keyboard.press("Enter")
+                    logger.info("login_submitted_via_enter")
+                    return True
 
-            # Fallback: focus password field and press Enter
-            logger.info("submit_fallback_enter")
-            pass_sel = self._find_element(page, self.PASSWORD_SELECTORS, timeout=3000)
-            if pass_sel:
-                page.locator(pass_sel).first.focus()
-                page.keyboard.press("Enter")
-                logger.info("login_submitted_via_enter")
-                return True
-
-            # Ultimate fallback: form.submit()
+            # Ultimate fallback: form.submit() if form exists
             try:
                 page.locator("form").first.evaluate("el => el.submit()")
                 logger.info("login_submitted_via_form")
@@ -171,6 +165,14 @@ class LinkedInLogin:
             if "feed" in url or "/in/" in url:
                 logger.info("login_success", final_url=url, title=title)
                 return True
+
+            # Check for checkpoint/2FA challenge
+            challenge = detect_challenge(page)
+            if challenge:
+                logger.warning("challenge_detected", type=challenge.type, url=url, title=title)
+                if challenge.type in ("checkpoint", "suspicious_activity"):
+                    logger.error("login_blocked_challenge", type=challenge.type, details=challenge.details)
+                return False
 
             error_text = self._get_login_error(page)
             if error_text:
