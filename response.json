@@ -1,9 +1,34 @@
 {
-  "url": "https://www.linkedin.com/in/username/",
-  "status": "failed",
-  "error": "Challenge detected: authwall",
-  "failure_reason": "authwall",
-  "diagnostics": {
-    "url": "https://www.linkedin.com/in/username/"
+  "header": {
+    "name": "",
+    "headline": "",
+    "location": "",
+    "profile_picture_url": ""
+  },
+  "about": "Deepam Mali\n\nVerify in 2 minutes \n\nSoftware Engineer\n\nPune/Pimpri-Chinchwad Area\n\n·\n\nContact info\n\n500+ connections\n\nOpen to\nAdd section\nEnhance profile\nResources\nSuggested for you\n\nPrivate to you\n\nAdd a profile photo to help others recognize you\n\nMembers with a profile photo receive up to 2.3 times as many profile views.\n\nAdd photo\nAnalytics\n\nPrivate to you\n\n19 profile views\n\nDiscover who’s viewed your profile.\n\n0 post impressions\n\nStart a post to increase engagement.\n\nPast 7 days\n\n7 search appearances\n\nSee how often you appear in search results.\n\nShow all\nAbout\n\nWith interest in technology, I am currently a final year student at GHRCE, Nagpur.\nI am pursuing my Bachleor's in Information Technology (B. Tech.).\n\nI am constantly in a learning and building mode.\n\nI am looking for ways to contribute through my skills.\n… more\n\nActivity\n\n599 followers\n\nCreate a post\n\nYou haven’t posted yet\n\nPosts you share will be displayed here.\n\nShow all\nExperience\n\nSoftware Engineer\n\nFreightFox · Full-time\n\nJun 2023 - Nov 2024 · 1 yr 6 mos\n\nIndia\n\nSoftware Engineering Virtual Experience\n\nJPMorgan Chase & Co. · Internship\n\nOct 2022 - Nov 2022 · 2 mos",
+  "experience": [],
+  "education": [],
+  "skills": [],
+  "recommendations": [],
+  "projects": [],
+  "honors": [],
+  "contact_info": {
+    "email": "",
+    "phone": "",
+    "twitter": "",
+    "website": "",
+    "linkedin": "",
+    "has_contact_link": true
+  },
+  "metadata": {
+    "timestamp": "2026-08-29T10:11:33.159222",
+    "url": "https://www.linkedin.com/in/deepammali/",
+    "status": "complete",
+    "extracted_fields": [
+      "about"
+    ],
+    "warnings": [],
+    "selector_version": "1.0",
+    "duration_ms": 12420
   }
 }

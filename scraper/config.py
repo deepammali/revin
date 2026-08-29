@@ -64,6 +64,7 @@ class SelectorConfig:
             ]
         if not self.experience_items:
             self.experience_items = [
+                'a[href*="/edit/forms/position/"]',
                 "section.experience-education .visible-list li.profile-section-card",
                 "section[data-section='experience'] li.experience-item",
                 "section[data-section='experience'] li",
@@ -75,6 +76,7 @@ class SelectorConfig:
             ]
         if not self.experience_title:
             self.experience_title = [
+                "p._02484ad3:first-child",
                 "span.experience-item__title",
                 "span[class*='title']",
                 ".experience__title",
@@ -85,6 +87,7 @@ class SelectorConfig:
             ]
         if not self.experience_company:
             self.experience_company = [
+                "p._02484ad3:nth-child(2)",
                 "h3",
                 "span.experience-item__subtitle",
                 "span[class*='subtitle']",

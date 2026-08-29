@@ -13,6 +13,9 @@ logger = logging.getLogger(__name__)
 def extract_experience(page: Page, profile: ProfileData) -> None:
     selectors = DEFAULT_CONFIG.selectors
 
+    # Click experience section to expand lazy-loaded content
+    _click_experience_section(page)
+
     items = _find_experience_items(page, selectors)
     if not items:
         _try_jsonld_experience(page, profile)
@@ -23,6 +26,33 @@ def extract_experience(page: Page, profile: ProfileData) -> None:
         if exp and (exp.title or exp.company):
             profile.experience.append(exp)
             profile.mark_field_extracted("experience")
+
+
+def _click_experience_section(page: Page) -> None:
+    """Click experience section anchor to expand lazy-loaded content."""
+    try:
+        # Try componentkey-based selector first (most reliable)
+        anchor = page.locator('[componentkey*="profileCardsExperience"]').first
+        if anchor.count() > 0 and anchor.is_visible():
+            anchor.click()
+            page.wait_for_timeout(2000)
+            logger.debug("experience_section_expanded", selector="componentkey")
+            return
+    except Exception:
+        pass
+
+    try:
+        # Fallback: ID-based selector
+        anchor = page.locator('[id*="profileCardsExperience"]').first
+        if anchor.count() > 0 and anchor.is_visible():
+            anchor.click()
+            page.wait_for_timeout(2000)
+            logger.debug("experience_section_expanded", selector="id")
+            return
+    except Exception:
+        pass
+
+    logger.debug("experience_section_not_found_or_not_visible")
 
 
 def _find_experience_items(page: Page, selectors) -> List:
@@ -52,7 +82,11 @@ def _extract_single_experience(item, selectors) -> Optional[ExperienceItem]:
         try:
             txt = item.locator(sel).first.inner_text().strip()
             if txt:
-                exp.company = txt
+                # Split by "·" to separate company from employment type
+                parts = [p.strip() for p in txt.split("·")]
+                exp.company = parts[0] if parts else txt
+                if len(parts) > 1:
+                    exp.employment_type = parts[1]
                 break
         except Exception:
             continue

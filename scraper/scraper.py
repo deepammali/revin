@@ -1,6 +1,7 @@
 import re
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 from playwright.sync_api import Page
@@ -8,7 +9,7 @@ from playwright.sync_api import Page
 from scraper.auth.credentials import Credentials, AuthenticationError
 from scraper.auth.session import SessionManager
 from scraper.auth.challenges import detect_challenge
-from scraper.browser import BrowserManager, scroll_to_bottom
+from scraper.browser import BrowserManager, scroll_to_bottom, ViewportDict
 from scraper.config import DEFAULT_CONFIG, ScraperConfig
 from scraper.extractors import (
     extract_header,
@@ -88,7 +89,20 @@ class LinkedInScraper:
 
         try:
             with self.browser_manager as bm:
-                if self.session_manager:
+                # Use saved session (storage_state.json) if available, else session_manager, else no auth
+                storage_state_path = Path(self.config.auth.storage_state_path)
+                if storage_state_path.exists():
+                    logger.info("context_creating_with_storage_state", path=str(storage_state_path))
+                    context = bm._browser.new_context(
+                        storage_state=str(storage_state_path),
+                        user_agent=self.config.browser.user_agent,
+                        viewport=ViewportDict(width=self.config.browser.viewport["width"], height=self.config.browser.viewport["height"]),
+                        locale=self.config.browser.locale,
+                        timezone_id=self.config.browser.timezone_id,
+                    )
+                    from scraper.browser import STEALTH_JS
+                    context.add_init_script(STEALTH_JS)
+                elif self.session_manager:
                     logger.info("session_creating")
                     context = self.session_manager.get_context(
                         bm._browser,
