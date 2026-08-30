@@ -3,12 +3,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
-
-# Environment
-.env
-.venv
-venv/
-env/
+.mypy_cache/
 
 # IDE
 .vscode/
@@ -20,12 +15,7 @@ env/
 .DS_Store
 Thumbs.db
 
-# Project specific
+# Project specific — auth material (gitignored: do not commit)
 cookies.json
 storage_state.json
-response.json
-*.log
-data/profiles.db
-
-# aider
-.aider*
+.env
