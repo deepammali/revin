@@ -4,7 +4,7 @@ import sys
 
 from scraper.config import ScraperConfig
 from scraper.logging_config import setup_logging, get_logger
-from scraper.scraper import LinkedInScraper
+from scraper.scraper_v2 import HybridLinkedInScraper
 
 from revapi.db import make_storage
 
@@ -107,9 +107,11 @@ def run_scrape(args, logger):
     config = ScraperConfig()
     config.auth.cookie_file = args.cookies
 
-    scraper = LinkedInScraper(
+    storage = make_storage("sqlite:///data/profiles.db")
+    scraper = HybridLinkedInScraper(
         cookie_file=args.cookies,
         config=config,
+        storage=storage,
     )
 
     logger.info("scrape_started", url=args.url)

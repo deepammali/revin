@@ -1,20 +1,29 @@
 """
-LinkedInScraper v2 — hybrid (API + DOM) profile scraper.
+LinkedInScraper v2 — capture-based profile scraper.
 
-Replaces the DOM-only `_extract_all` in `scraper.py` with a per-field
-strategy that tries the revapi.api client first, falls back to the
-existing DOM extractors on failure, and uses the revapi.db storage
-backend when configured.
+Approach: instead of trying to call specific Voyager/SDUI endpoints
+ourselves (which is brittle and breaks on every LinkedIn redesign),
+we drive a real headless browser through a profile visit and
+intercept every HTTP response. The browser does the data-fetching
+work; we observe what comes back and extract structured fields from
+the response bodies using regex/JSON-walk extractors in
+`revapi.extractor`.
 
-This is a thin wrapper over the existing `LinkedInScraper` that swaps
-out the extraction strategy. The public API (`scrape_profile(url)`)
-is unchanged, so the rest of the app keeps working.
+This is "reversing LinkedIn APIs" in the practical sense: we
+understand the wire format well enough to extract the data without
+depending on the rendered DOM.
+
+Public API (`scrape_profile(url)`) is unchanged. ProfileData and
+ScrapeResult shapes are unchanged. The 11 fields LinkedIn exposes are
+all populated by the extractors, with regex as primary and SLM as
+fallback (see `revapi.slm`).
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -24,25 +33,44 @@ from playwright.sync_api import Page
 from scraper.auth.challenges import detect_challenge
 from scraper.browser import BrowserManager, ViewportDict
 from scraper.config import DEFAULT_CONFIG, ScraperConfig
-from scraper.human_behavior import pre_scrape_behavior
 from scraper.logging_config import get_logger
 from scraper.models import ProfileData, ScrapeResult
 
-from revapi.api import VoyagerClient, QueryIdRegistry, FIELDS, fetch_field
-from revapi.api.exceptions import VoyagerError
+from revapi.api import QueryIdRegistry
+from revapi.capture import Captures, attach_capture_handlers, scroll_to_load
+from revapi.extractor import extract_profile_data
 
 
 logger = get_logger("scraper.v2")
 
 
+# Detail-page URLs to navigate to during capture, in order. Each one
+# triggers a SDUI RSC pagination request that has the section data.
+_DETAIL_PATHS = (
+    "details/experience/",
+    "details/education/",
+    "details/skills/",
+    "details/projects/",
+    "details/honors/",
+    "details/languages/",
+    "details/certifications/",
+    "details/featured/",
+    "details/recommendations/",
+    "details/activities/recent/",
+)
+
+
 class HybridLinkedInScraper:
     """
-    The new hybrid scraper.
+    The capture-based scraper.
 
-    Uses `revapi.api.VoyagerClient` for API calls and the existing
-    `engine.scraper.extractors.*` functions as DOM fallbacks. Persists
-    to the revapi.db storage backend (SQLite by default, Postgres if
-    configured).
+    Workflow:
+      1. Open the profile URL in headless Playwright.
+      2. Hook page.on("response") and store every JSON/RSC body >= 1KB.
+      3. Wait for the page to fully hydrate, scroll to trigger lazy loads.
+      4. Visit each /details/<section>/ page to capture section data.
+      5. Run the regex extractors on the captured bodies.
+      6. Persist to revapi.db storage.
 
     Usage:
         scraper = HybridLinkedInScraper()
@@ -53,9 +81,10 @@ class HybridLinkedInScraper:
         self,
         cookie_file: str = "cookies.json",
         config: Optional[ScraperConfig] = None,
-        storage: Any = None,                       # revapi.db.ProfileStorage or None
-        query_id_registry: Any = None,             # revapi.api.QueryIdRegistry or None
-        database_url: Optional[str] = None,        # if neither storage nor registry given
+        storage: Any = None,
+        query_id_registry: Any = None,
+        database_url: Optional[str] = None,
+        slm_client: Any = None,
     ) -> None:
         self.config = config or DEFAULT_CONFIG
         self.browser_manager = BrowserManager(self.config.browser)
@@ -69,25 +98,19 @@ class HybridLinkedInScraper:
                 query_id_registry = QueryIdRegistry(db_qid_reg)
         self.storage = storage
         self.query_id_registry = query_id_registry
-
-    # ---- URL helpers (unchanged from v1) ----
+        self.slm_client = slm_client
 
     def _clean_url(self, url: str) -> str:
-        import re
-        match = re.search(r"linkedin\.com/in/([^/?]+)", url)
-        if match:
-            username = match.group(1)
-            return f"https://www.linkedin.com/in/{username}/"
+        m = re.search(r"linkedin\.com/in/([^/?]+)", url)
+        if m:
+            return f"https://www.linkedin.com/in/{m.group(1)}/"
         return url
 
     def _extract_slug(self, url: str) -> str:
-        import re
-        match = re.search(r"linkedin\.com/in/([^/?]+)", url)
-        if match:
-            return match.group(1)
+        m = re.search(r"linkedin\.com/in/([^/?]+)", url)
+        if m:
+            return m.group(1)
         return ""
-
-    # ---- Main entry point ----
 
     def scrape_profile(self, url: str) -> ScrapeResult:
         clean_url = self._clean_url(url)
@@ -110,58 +133,67 @@ class HybridLinkedInScraper:
                     return self._failed_result(clean_url, challenge.type,
                                                 f"Challenge detected: {challenge.type}")
 
-                pre_scrape_behavior(page)
+                # Capture all responses
+                captures = Captures(vanity=slug)
+                attach_capture_handlers(page, captures)
 
-                profile = ProfileData()
+                # Trigger lazy loads on the main page
+                scroll_to_load(page)
+
+                # Visit each detail page to capture section data
+                base = clean_url.rstrip("/")
+                for path in _DETAIL_PATHS:
+                    try:
+                        page.goto(f"{base}/{path}", wait_until="domcontentloaded",
+                                  timeout=self.config.browser.timeout)
+                        page.wait_for_timeout(2500)
+                        scroll_to_load(page, max_scrolls=2)
+                    except Exception as e:
+                        logger.warning("detail_page_failed", path=path, error=str(e))
+
+                # Return to the main profile
+                try:
+                    page.goto(clean_url, wait_until="domcontentloaded",
+                              timeout=self.config.browser.timeout)
+                    page.wait_for_timeout(2000)
+                except Exception:
+                    pass
+
+                # Run extractors
+                profile = extract_profile_data(captures, slm_client=self.slm_client)
                 profile.metadata.url = clean_url
-
-                # Build the API client on top of the same context.
-                client = VoyagerClient(context, page)
-                self.query_id_registry.load()
-
-                # Iterate the field map. Each field tries API first,
-                # then DOM fallback. The audit log gets one row per
-                # strategy attempt.
-                self._extract_all(client, page, slug, profile)
-
                 profile.metadata.duration_ms = int((time.time() - start_time) * 1000)
                 profile.metadata.status = (
-                    "complete" if profile.metadata.extracted_fields else "partial"
+                    "complete" if profile.metadata.extracted_fields
+                    or profile.about
+                    or profile.header.name
+                    else "partial"
                 )
 
-                final_url = page.url
-                final_title = page.title()
+                # Persist
+                try:
+                    self._save_to_db(slug, clean_url, profile, captures)
+                except Exception as e:
+                    logger.error("db_save_failed", error=str(e))
 
+                # Refresh storage state
                 try:
                     state_path = self.config.auth.storage_state_path
                     context.storage_state(path=state_path)
-                except Exception as e:
-                    logger.error("session_refresh_failed", error=str(e))
+                except Exception:
+                    pass
 
                 context.close()
 
-                result = ScrapeResult(
+                return ScrapeResult(
                     success=True,
                     profile=profile,
-                    diagnostics={"final_url": final_url, "title": final_title},
+                    diagnostics={"captures": len(captures.by_endpoint)},
                 )
 
-                # Persist to revapi.db storage.
-                try:
-                    self._save_to_db(slug, clean_url, profile)
-                except Exception as e:
-                    logger.error("revapi_db_save_failed", error=str(e))
-
-                return result
-
-        except VoyagerError as e:
-            logger.error("voyager_error", error=str(e))
-            return self._failed_result(clean_url, "voyager_error", str(e))
         except Exception as e:
             logger.exception("scrape_failed", error=str(e), url=clean_url)
             return self._failed_result(clean_url, "exception", str(e))
-
-    # ---- Internals ----
 
     def _build_context(self, bm: BrowserManager) -> Any:
         storage_state_path = Path(self.config.auth.storage_state_path)
@@ -187,43 +219,8 @@ class HybridLinkedInScraper:
             logger.error("navigation_failed", url=url, error=str(e))
             return False
 
-    def _extract_all(self, client: Any, page: Any, vanity: str, profile: ProfileData) -> None:
-        for strategy in FIELDS:
-            start = time.time()
-            endpoint_seen: Optional[str] = None
-            query_id_seen: Optional[str] = None
-            status: Optional[int] = None
-            outcome = "ok"
-            error_detail: Optional[str] = None
-
-            try:
-                fetch_field(
-                    client, self.query_id_registry, page,
-                    strategy, vanity, profile, refresh_403=True,
-                )
-            except Exception as e:
-                outcome = "error"
-                error_detail = str(e)
-
-            elapsed_ms = int((time.time() - start) * 1000)
-            logger.debug(
-                "field_extraction_completed",
-                field=strategy.name,
-                duration_ms=elapsed_ms,
-                outcome=outcome,
-            )
-            self.storage.add_audit(
-                vanity=vanity,
-                field=strategy.name,
-                endpoint=endpoint_seen or "n/a",
-                query_id=query_id_seen,
-                response_status=status,
-                parse_outcome=outcome,
-                duration_ms=elapsed_ms,
-                error_detail=error_detail,
-            )
-
-    def _save_to_db(self, vanity: str, url: str, profile: ProfileData) -> None:
+    def _save_to_db(self, vanity: str, url: str, profile: ProfileData,
+                    captures: Captures) -> None:
         from revapi.db import (
             ProfileExperience, ProfileEducation, ProfileSkill,
             ProfileProject, ProfileHonor, ProfileRecommendation,
@@ -240,7 +237,6 @@ class HybridLinkedInScraper:
             scrape_warnings=profile.metadata.warnings,
             raw_json=profile.to_dict(),
         )
-
         if profile.experience:
             self.storage.replace_child_table(vanity, ProfileExperience,
                                              [e.model_dump() for e in profile.experience])
@@ -259,9 +255,10 @@ class HybridLinkedInScraper:
         if profile.recommendations:
             self.storage.replace_child_table(vanity, ProfileRecommendation,
                                              [r.model_dump() for r in profile.recommendations])
-
         self.storage.save_raw_response(vanity, profile.to_dict())
-        logger.info("profile_persisted", vanity=vanity)
+        logger.info("profile_persisted", vanity=vanity,
+                    captures=len(captures.by_endpoint),
+                    extracted_fields=profile.metadata.extracted_fields)
 
     def _failed_result(self, url: str, reason: str, error: str) -> ScrapeResult:
         return ScrapeResult(

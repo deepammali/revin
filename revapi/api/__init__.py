@@ -1,23 +1,16 @@
 """
-revapi.api — runtime API client for LinkedIn Voyager REST, GraphQL, and SDUI.
+revapi.api — runtime support for the LinkedIn scraper.
 
-This package is the runtime counterpart to `revapi.research/`. It
-implements the strategies documented in
-`revapi/research/field-to-endpoint-map.md` and provides:
+After the capture-based rewrite, this package holds only:
+  - `QueryIdRegistry` — DB-backed mapping of GraphQL family -> hash,
+    used by the scraper to keep track of sduiid rotation.
+  - exception types used by the capture path.
 
-- `VoyagerClient`     — the HTTP wrapper (REST + GraphQL + SDUI)
-- `QueryIdRegistry`   — DB-backed queryId cache with auto-refresh
-- `FieldStrategy`     — a per-field strategy (call, parse, fallback)
-- `FIELDS`            — the registry of all known fields
-- `fetch_field`       — runs a single field's strategies with refresh + fallback
-- `refresh`           — auto-refresh on 403/404
-- `parsers`           — Voyager/GraphQL/SDUI → ProfileData values
-
-Plus exception types in `exceptions.py`.
+The Voyager / SDUI / RSC parsers and field-map registry are no
+longer in this package; they were superseded by `revapi.capture` and
+`revapi.extractor`, which read response bodies directly.
 """
 
-from .client import VoyagerClient
-from .endpoints import GRAPHQL_FAMILIES
 from .exceptions import (
     AuthError,
     GraphQLError,
@@ -28,20 +21,11 @@ from .exceptions import (
     SDUIError,
     VoyagerError,
 )
-from .field_map import FIELDS, FieldStrategy, fetch_field
 from .registry import QueryIdRegistry
-from . import parsers, refresh
 
 
 __all__ = [
-    "VoyagerClient",
     "QueryIdRegistry",
-    "FieldStrategy",
-    "FIELDS",
-    "fetch_field",
-    "GRAPHQL_FAMILIES",
-    "parsers",
-    "refresh",
     "AuthError",
     "GraphQLError",
     "NotFoundError",
