@@ -1,13 +1,12 @@
 import argparse
 import json
 import sys
-from pathlib import Path
 
-from scraper.auth.credentials import Credentials, AuthenticationError
 from scraper.config import ScraperConfig
 from scraper.logging_config import setup_logging, get_logger
 from scraper.scraper import LinkedInScraper
-from scraper.storage import ProfileStorage
+
+from revapi.db import make_storage
 
 
 def main():
@@ -16,14 +15,8 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Scrape a profile using cookies
+  # Scrape a profile using cookies + storage_state.json
   python main.py scrape https://www.linkedin.com/in/username/
-
-  # Scrape with credentials from .env
-  python main.py scrape https://www.linkedin.com/in/username/ --use-creds
-
-  # Login and save session
-  python main.py login
 
   # List stored profiles
   python main.py list
@@ -46,28 +39,16 @@ Examples:
         action="store_true",
         help="Output logs as JSON",
     )
-    parser.add_argument(
-        "--env",
-        default=".env",
-        help="Path to .env file (default: .env)",
-    )
 
     subparsers = parser.add_subparsers(dest="command", help="Command to run")
 
     scrape_parser = subparsers.add_parser("scrape", help="Scrape a LinkedIn profile")
     scrape_parser.add_argument("url", help="LinkedIn profile URL")
     scrape_parser.add_argument(
-        "--use-creds",
-        action="store_true",
-        help="Use credentials from .env instead of cookies",
-    )
-    scrape_parser.add_argument(
         "--cookies",
         default="cookies.json",
         help="Path to cookies file (default: cookies.json)",
     )
-
-    login_parser = subparsers.add_parser("login", help="Login and save session")
 
     list_parser = subparsers.add_parser("list", help="List stored profiles")
     list_parser.add_argument(
@@ -110,8 +91,6 @@ Examples:
 
     if args.command == "scrape":
         run_scrape(args, logger)
-    elif args.command == "login":
-        run_login(args, logger)
     elif args.command == "list":
         run_list(args, logger)
     elif args.command == "get":
@@ -125,24 +104,15 @@ Examples:
 
 
 def run_scrape(args, logger):
-    credentials = None
-    if args.use_creds:
-        try:
-            credentials = Credentials.from_env(args.env)
-        except AuthenticationError as e:
-            logger.error("credential_load_failed", error=str(e))
-            sys.exit(1)
-
     config = ScraperConfig()
     config.auth.cookie_file = args.cookies
 
     scraper = LinkedInScraper(
         cookie_file=args.cookies,
         config=config,
-        credentials=credentials,
     )
 
-    logger.info("scrape_started", url=args.url, use_creds=args.use_creds)
+    logger.info("scrape_started", url=args.url)
     result = scraper.scrape_profile(args.url)
 
     if result.success and result.profile:
@@ -172,57 +142,8 @@ def run_scrape(args, logger):
         sys.exit(1)
 
 
-def run_login(args, logger):
-    try:
-        credentials = Credentials.from_env(args.env)
-    except AuthenticationError as e:
-        logger.error("credential_load_failed", error=str(e))
-        sys.exit(1)
-
-    from playwright.sync_api import sync_playwright
-    from scraper.auth.login_flow import LinkedInLogin
-
-    config = ScraperConfig()
-    login_flow = LinkedInLogin(
-        credentials=credentials,
-        email_selector=config.auth.email_selector,
-        password_selector=config.auth.password_selector,
-        submit_selector=config.auth.submit_selector,
-        remember_selector=config.auth.remember_selector,
-        login_timeout=config.auth.login_timeout,
-    )
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=config.auth.headless)
-        context = browser.new_context(
-            user_agent=config.browser.user_agent,
-            viewport={"width": config.browser.viewport["width"], "height": config.browser.viewport["height"]},
-            locale=config.browser.locale,
-            timezone_id=config.browser.timezone_id,
-        )
-        from scraper.browser import STEALTH_JS
-        context.add_init_script(STEALTH_JS)
-        page = context.new_page()
-
-        if login_flow.login(page):
-            context.storage_state(path=config.auth.storage_state_path)
-            logger.info(
-                "login_success",
-                storage_state=config.auth.storage_state_path,
-            )
-            print(f"Login successful. Session saved to {config.auth.storage_state_path}")
-        else:
-            logger.error("login_failed")
-            print("Login failed. Check credentials and try again.")
-            sys.exit(1)
-
-        page.close()
-        context.close()
-        browser.close()
-
-
 def run_list(args, logger):
-    storage = ProfileStorage()
+    storage = make_storage("sqlite:///data/profiles.db")
     profiles = storage.list_profiles(limit=args.limit)
 
     if not profiles:
@@ -238,19 +159,13 @@ def run_list(args, logger):
 
 
 def run_get(args, logger):
-    storage = ProfileStorage()
+    storage = make_storage("sqlite:///data/profiles.db")
 
     slug = args.slug
     if "linkedin.com/in/" in slug:
         slug = slug.rstrip("/").split("/")[-1]
 
-    profile = storage.get_profile(slug=slug)
-    if not profile:
-        try:
-            profile = storage.get_profile(profile_id=int(args.slug))
-        except (ValueError, TypeError):
-            pass
-
+    profile = storage.get_profile(vanity=slug)
     if not profile:
         print(f"Profile not found: {args.slug}")
         sys.exit(1)
@@ -259,7 +174,7 @@ def run_get(args, logger):
 
 
 def run_search(args, logger):
-    storage = ProfileStorage()
+    storage = make_storage("sqlite:///data/profiles.db")
     profiles = storage.search_profiles(
         name=args.name,
         company=args.company,
@@ -281,14 +196,14 @@ def run_search(args, logger):
 
 
 def run_history(args, logger):
-    storage = ProfileStorage()
-    profile_id = None
+    storage = make_storage("sqlite:///data/profiles.db")
+    vanity = None
     if args.slug:
-        profile = storage.get_profile(slug=args.slug)
+        profile = storage.get_profile(vanity=args.slug)
         if profile:
-            profile_id = profile.id
+            vanity = profile.vanity
 
-    history = storage.get_scrape_history(profile_id=profile_id, limit=args.limit)
+    history = storage.get_scrape_history(vanity=vanity, limit=args.limit)
 
     if not history:
         print("No scrape history found.")
@@ -305,7 +220,7 @@ def run_history(args, logger):
 
 
 def run_stats(args, logger):
-    storage = ProfileStorage()
+    storage = make_storage("sqlite:///data/profiles.db")
     stats = storage.get_stats()
 
     print("\nStorage Statistics:")

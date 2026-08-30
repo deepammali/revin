@@ -3,9 +3,8 @@ import re
 import time
 from typing import List, Optional
 
-from playwright.sync_api import Page, TimeoutError as PWTimeoutError
+from playwright.sync_api import Page
 
-from ..config import DEFAULT_CONFIG
 from ..models import ExperienceItem, ProfileData
 
 logger = logging.getLogger(__name__)
@@ -16,78 +15,144 @@ MAX_ITEMS = 20
 def extract_experience(page: Page, profile: ProfileData) -> None:
     start = time.time()
 
-    _click_experience_section(page)
+    items = _extract_from_lazycolumn(page) or _extract_from_main_section(page)
 
-    items_data = page.evaluate("""() => {
-        const links = document.querySelectorAll('a[href*="/edit/forms/position/"]');
-        const results = [];
-        for (const link of Array.from(links).slice(0, 20)) {
-            const ps = link.querySelectorAll('p');
-            const texts = Array.from(ps).map(p => p.textContent.trim()).filter(t => t);
-            results.push({
-                title: texts[0] || '',
-                company: texts[1] || '',
-                duration: texts[2] || '',
-                location: texts[3] || '',
-                description: ''
-            });
-        }
-        return results;
-    }""")
-
-    if not items_data:
-        _try_jsonld_experience(page, profile)
-        logger.debug("experience_extracted", count=0, duration_ms=int((time.time()-start)*1000))
-        return
-
-    for data in items_data[:MAX_ITEMS]:
-        exp = ExperienceItem()
-        exp.title = data.get("title", "")
-        raw_company = data.get("company", "")
-        parts = [p.strip() for p in raw_company.split("·")]
-        exp.company = parts[0] if parts else raw_company
-        if len(parts) > 1:
-            exp.employment_type = parts[1]
-        exp.duration = data.get("duration", "")
-        exp.location = data.get("location", "")
-        exp.description = data.get("description", "")
-
+    for data in items[:MAX_ITEMS]:
+        exp = ExperienceItem(
+            title=data.get("title", ""),
+            company=data.get("company", ""),
+            location=data.get("location", ""),
+            duration=data.get("duration", ""),
+            description=data.get("description", ""),
+            employment_type=data.get("employment_type", ""),
+        )
         if exp.title or exp.company:
             profile.experience.append(exp)
-            profile.mark_field_extracted("experience")
 
-    logger.debug("experience_extracted", count=len(profile.experience), duration_ms=int((time.time()-start)*1000))
+    if profile.experience:
+        profile.mark_field_extracted("experience")
+
+    logger.debug(
+        "experience_extracted",
+        count=len(profile.experience),
+        duration_ms=int((time.time() - start) * 1000),
+    )
 
 
-def _click_experience_section(page: Page) -> None:
+def _extract_from_lazycolumn(page: Page) -> list[dict]:
+    """
+    Extract from the new detail-page layout: each experience is an
+    <li> inside a `[componentkey*="ExperienceDetailsSection"]` div.
+
+    The <li> contains nested <p> elements. The actual structure is:
+      - p[0]: title (e.g. "Manager-Talent Acquisition")
+      - p[1]: either "Full-time" (employment type) or duration
+      - p[2]: either duration or location
+      - p[3]: location
+      - p[4+]: description
+
+    The company name lives in a sibling <p> above the <li>, e.g. "Uplers · Full-time".
+    We don't have a clean way to associate it without walking the tree.
+    For now, we leave the company blank when we can't determine it.
+    """
     try:
-        anchor = page.locator('[componentkey*="profileCardsExperience"]').first
-        if anchor.count() > 0 and anchor.is_visible():
-            anchor.click()
-            page.wait_for_timeout(1500)
-            return
+        return page.evaluate("""() => {
+            const target = document.querySelector('[componentkey*=\"ExperienceDetailsSection\"]');
+            if (!target) return [];
+            const lis = Array.from(target.querySelectorAll('ul > li'));
+            if (lis.length === 0) return [];
+            const out = [];
+            for (const li of lis) {
+                const ps = Array.from(li.querySelectorAll('p')).map(p => p.textContent.trim());
+                if (ps.length < 2) continue;
+                const title = ps[0] || '';
+                let company = '';
+                let employment_type = '';
+                let duration = '';
+                let location = '';
+                let description = '';
+                // Classify each remaining <p>
+                for (let i = 1; i < ps.length; i++) {
+                    const p = ps[i];
+                    if (!p) continue;
+                    // Skip empty / career-break sub-headings — those are sub-roles
+                    if (p === 'Career break' || p === 'Full-time parenting' || p === 'Caregiving') continue;
+                    // Employment type keywords (single word, in a known set)
+                    if (/^(Full-time|Part-time|Self-employed|Internship|Contract|Apprenticeship|Freelance)$/i.test(p)) {
+                        if (!employment_type) employment_type = p;
+                        continue;
+                    }
+                    // Date pattern: has digits and a dash/en-dash/em-dash or 'Present'
+                    if (duration === '' && (/-|–|—|Present/.test(p)) && /\\d/.test(p)) {
+                        duration = p;
+                        continue;
+                    }
+                    // Location: short (< 80 chars), has a comma, mixed case
+                    if (location === '' && p.length < 80 && p.includes(',') && /[A-Z]/.test(p) && /[a-z]/.test(p)) {
+                        location = p;
+                        continue;
+                    }
+                    // Fallback: try to detect company with '·'
+                    if (company === '' && p.includes('·')) {
+                        const parts = p.split('·').map(s => s.trim());
+                        company = parts[0];
+                        if (!employment_type && parts.length > 1) employment_type = parts.slice(1).join(' · ');
+                        continue;
+                    }
+                    // Anything else is description
+                    description = (description + ' ' + p).trim();
+                }
+                if (title || company) {
+                    out.push({ title, company, location, duration, description, employment_type });
+                }
+            }
+            return out;
+        }""") or []
     except Exception:
-        pass
-    try:
-        anchor = page.locator('[id*="profileCardsExperience"]').first
-        if anchor.count() > 0 and anchor.is_visible():
-            anchor.click()
-            page.wait_for_timeout(1500)
-            return
-    except Exception:
-        pass
+        return []
 
 
-def _try_jsonld_experience(page: Page, profile: ProfileData) -> None:
+def _extract_from_main_section(page: Page) -> list[dict]:
+    """
+    Extract from a section with h2 "Experience" on the main profile page.
+    Newer LinkedIn layouts put the items in <li> within a LazyColumn.
+    """
     try:
-        content = page.content()
-        m = re.search(r'"worksFor"\s*:\s*\[(.*?)\]', content, re.S)
-        if m and m.group(1).strip():
-            blocks = re.findall(r'\{"@type"\s*:\s*"Organization".*?\}', m.group(1), re.S)
-            for block in blocks:
-                name_m = re.search(r'"name"\s*:\s*"([^"]+)"', block)
-                if name_m:
-                    exp = ExperienceItem(company=name_m.group(1))
-                    profile.experience.append(exp)
+        return page.evaluate("""() => {
+            const sections = document.querySelectorAll('section');
+            for (const s of sections) {
+                const h2 = s.querySelector('h2');
+                if (h2 && h2.textContent && h2.textContent.trim() === 'Experience') {
+                    const lis = Array.from(s.querySelectorAll('li'));
+                    const out = [];
+                    for (const li of lis) {
+                        const ps = Array.from(li.querySelectorAll('p')).map(p => p.textContent.trim());
+                        if (ps.length < 2) continue;
+                        const title = ps[0] || '';
+                        let company = '';
+                        let employment_type = '';
+                        let duration = '';
+                        let location = '';
+                        for (let i = 1; i < ps.length; i++) {
+                            const p = ps[i];
+                            if (p.includes('·')) {
+                                const parts = p.split('·').map(s => s.trim());
+                                company = parts[0] || '';
+                                employment_type = parts.slice(1).join(' · ');
+                            } else if (/\\d.*-.*\\d/.test(p) || /Present/.test(p)) {
+                                duration = p;
+                            } else if (p.length < 100) {
+                                location = p;
+                            }
+                        }
+                        if (title || company) {
+                            out.push({ title, company, location, duration, description: '', employment_type });
+                        }
+                    }
+                    if (out.length > 0) return out;
+                }
+            }
+            return [];
+        }""") or []
     except Exception:
-        pass
+        return []

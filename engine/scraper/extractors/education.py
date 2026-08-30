@@ -1,81 +1,125 @@
 import logging
 import re
-from typing import List, Optional
+from typing import Optional
 
 from playwright.sync_api import Page
 
-from ..config import DEFAULT_CONFIG
 from ..models import EducationItem, ProfileData
 
 logger = logging.getLogger(__name__)
 
 
 def extract_education(page: Page, profile: ProfileData) -> None:
-    selectors = DEFAULT_CONFIG.selectors
+    """
+    Extract education from the new LinkedIn DOM.
 
-    _try_jsonld_education(page, profile)
+    Tries two paths in order:
+    1. The main profile page (if it has an Education section with items)
+    2. Inline structured data (`<script type="application/ld+json">` JSON-LD)
 
-    items = _find_education_items(page, selectors)
+    The detail page (`/in/<v>/details/education/`) uses RSC and has the
+    data only in <p> elements within a LazyColumn. We extract that
+    pattern too.
+    """
+    items = _extract_from_lazycolumn(page) or _extract_from_main_section(page)
+
     for item in items:
-        edu = _extract_single_education(item, selectors)
-        if edu and (edu.school or edu.degree):
+        edu = EducationItem(
+            school=item.get("school", ""),
+            degree=item.get("degree", ""),
+            start_date=item.get("start_date", ""),
+            end_date=item.get("end_date", ""),
+        )
+        if edu.school or edu.degree:
             profile.education.append(edu)
-            profile.mark_field_extracted("education")
+
+    if profile.education:
+        profile.mark_field_extracted("education")
 
 
-def _find_education_items(page: Page, selectors) -> List:
-    for sel in selectors.education_items:
-        try:
-            items = page.locator(sel).all()
-            if items:
-                return items
-        except Exception:
-            continue
-    return []
-
-
-def _extract_single_education(item, selectors) -> Optional[EducationItem]:
-    edu = EducationItem()
-
-    for sel in selectors.education_school:
-        try:
-            txt = item.locator(sel).first.inner_text().strip()
-            if txt:
-                edu.school = txt
-                break
-        except Exception:
-            continue
-
-    for sel in selectors.education_degree:
-        try:
-            txt = item.locator(sel).first.inner_text().strip()
-            if txt:
-                edu.degree = txt
-                break
-        except Exception:
-            continue
-
-    return edu
-
-
-def _try_jsonld_education(page: Page, profile: ProfileData) -> None:
+def _extract_from_lazycolumn(page: Page) -> list[dict]:
+    """
+    Extract from the new detail-page layout: education items are
+    <p> elements inside a `[componentkey*="EducationDetailsSection"]` div.
+    Pattern is school (P), degree (P), optional date (P). Items end
+    when the next item starts (school, followed by degree).
+    """
     try:
-        content = page.content()
-        m = re.search(r'"alumniOf"\s*:\s*\[(.*?)\]', content, re.S)
-        if m and m.group(1).strip():
-            blocks = re.findall(r'\{"@type"\s*:\s*"EducationalOrganization".*?\}', m.group(1), re.S)
-            for block in blocks:
-                school_m = re.search(r'"name"\s*:\s*"([^"]+)"', block)
-                if school_m:
-                    school = school_m.group(1)
-                    if school and school != "None":
-                        start_m = re.search(r'"startDate"\s*:\s*(\d+)', block)
-                        end_m = re.search(r'"endDate"\s*:\s*(\d+)', block)
-                        edu = EducationItem(
-                            school=school,
-                            start_date=start_m.group(1) if start_m else "",
-                            end_date=end_m.group(1) if end_m else "",
-                        )
-                        profile.education.append(edu)
+        return page.evaluate("""() => {
+            const target = document.querySelector('[componentkey*=\"EducationDetailsSection\"]');
+            if (!target) return [];
+            // Get all <p> elements; skip the first one (section heading)
+            const ps = Array.from(target.querySelectorAll('p')).slice(1);
+            if (ps.length < 2) return [];
+            const out = [];
+            // Walk pairs: [school, degree, optional_date, school, degree, ...]
+            let i = 0;
+            while (i + 1 < ps.length) {
+                const school = ps[i]?.textContent?.trim() || '';
+                const degree = ps[i + 1]?.textContent?.trim() || '';
+                let date = '';
+                // The date is optional. If the next <p> looks like a year range,
+                // include it; otherwise the next <p> is a new school.
+                if (i + 2 < ps.length) {
+                    const candidate = ps[i + 2]?.textContent?.trim() || '';
+                    // Date contains at least one digit and a dash or en-dash
+                    if (/\\d/.test(candidate) && /[-–—]/.test(candidate)) {
+                        date = candidate;
+                        i += 3;
+                    } else {
+                        i += 2;
+                    }
+                } else {
+                    i += 2;
+                }
+                if (school && degree) {
+                    out.push({ school, degree, start_date: '', end_date: date });
+                }
+            }
+            return out;
+        }""") or []
     except Exception:
-        pass
+        return []
+
+
+def _extract_from_main_section(page: Page) -> list[dict]:
+    """
+    Extract from a section with an h2 "Education" heading. Items are
+    direct children of the section, each with school + degree + date
+    in <p> or <span> elements.
+    """
+    try:
+        return page.evaluate("""() => {
+            const sections = document.querySelectorAll('section');
+            for (const s of sections) {
+                const h2 = s.querySelector('h2');
+                if (h2 && h2.textContent && h2.textContent.trim() === 'Education') {
+                    const ps = s.querySelectorAll('p');
+                    const out = [];
+                    let i = 0;
+                    while (i + 1 < ps.length) {
+                        const school = ps[i]?.textContent?.trim() || '';
+                        const degree = ps[i + 1]?.textContent?.trim() || '';
+                        let date = '';
+                        if (i + 2 < ps.length) {
+                            const candidate = ps[i + 2]?.textContent?.trim() || '';
+                            if (/\\d/.test(candidate) && /[-–—]/.test(candidate)) {
+                                date = candidate;
+                                i += 3;
+                            } else {
+                                i += 2;
+                            }
+                        } else {
+                            i += 2;
+                        }
+                        if (school && degree) {
+                            out.push({ school, degree, start_date: '', end_date: date });
+                        }
+                    }
+                    if (out.length > 0) return out;
+                }
+            }
+            return [];
+        }""") or []
+    except Exception:
+        return []

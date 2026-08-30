@@ -1,79 +1,110 @@
 {
   "header": {
-    "name": "Deepam Mali",
-    "headline": "Software Engineer",
-    "location": "Pune/Pimpri-Chinchwad Area",
+    "name": "Shelly Biswas",
+    "headline": "She/Her",
+    "location": "Bengaluru, Karnataka, India",
     "profile_picture_url": ""
   },
-  "about": "Deepam Mali\n\nVerify in 2 minutes \n\nSoftware Engineer\n\nPune/Pimpri-Chinchwad Area\n\n·\n\nContact info\n\n500+ connections\n\nOpen to\nAdd section\nEnhance profile\nResources\nSuggested for you\n\nPrivate to you\n\nAdd a profile photo to help others recognize you\n\nMembers with a profile photo receive up to 2.3 times as many profile views.\n\nAdd photo\nAnalytics\n\nPrivate to you\n\n19 profile views\n\nDiscover who’s viewed your profile.\n\n0 post impressions\n\nStart a post to increase engagement.\n\nPast 7 days\n\n7 search appearances\n\nSee how often you appear in search results.\n\nShow all\nAbout\n\nWith interest in technology, I am currently a final year student at GHRCE, Nagpur.\nI am pursuing my Bachleor's in Information Technology (B. Tech.).\n\nI am constantly in a learning and building mode.\n\nI am looking for ways to contribute through my skills.\n… more\n\nActivity\n\n599 followers\n\nCreate a post\n\nYou haven’t posted yet\n\nPosts you share will be displayed here.\n\nShow all\nExperience\n\nSoftware Engineer\n\nFreightFox · Full-time\n\nJun 2023 - Nov 2024 · 1 yr 6 mos\n\nIndia\n\nSoftware Engineering Virtual Experience\n\nJPMorgan Chase & Co. · Internship\n\nOct 2022 - Nov 2022 · 2 mos",
+  "about": "With my experience in recruitment and talent acquisition, I specialize in hiring top talent, building strong employer brands, and optimizing hiring strategies. I thrive in fast paced environments, collaborating closely with leadership to understand business needs and deliver top tier candidates.  The art of matching candidates to their ideal roles involves a deep understanding of the tech industry and a commitment to nurturing career journeys. By leveraging my expertise in talent hiring and negotiating, I have facilitated numerous successful placements that have bolstered the tech sector. As we continue to navigate the ever-evolving hiring landscape, my focus remains on building enduring partnerships and driving organizational success through strategic talent acquisition.… more",
   "experience": [
     {
-      "title": "Software Engineer",
-      "company": "FreightFox",
-      "location": "India",
+      "title": "Manager - Talent Acquisition",
+      "company": "",
+      "location": "Skills: Talent Acquisition, Headhunting & Passive Talent Search, +6 skills",
       "start_date": "",
       "end_date": "",
-      "description": "",
-      "duration": "Jun 2023 - Nov 2024 · 1 yr 6 mos",
+      "description": "Bangalore Worked with various RPO clients, Games24x7, Urban Ladder, OLA, Ushur, Leadsquared, Quinbay, 6sense, Sugarfit, Arintra, Mobtexting, Altimetrik, IG Group.",
+      "duration": "Aug 2019 - May 2024 · 4 yrs 10 mos",
       "employment_type": "Full-time"
     },
     {
-      "title": "Software Engineering Virtual Experience",
-      "company": "JPMorgan Chase & Co.",
-      "location": "",
-      "start_date": "",
-      "end_date": "",
-      "description": "",
-      "duration": "Oct 2022 - Nov 2022 · 2 mos",
-      "employment_type": "Internship"
-    },
-    {
-      "title": "Ramesh & 2 other connections follow this page",
+      "title": "Lead Talent Acquisition",
       "company": "",
-      "location": "",
+      "location": "Bangaon, West Bengal, India",
       "start_date": "",
       "end_date": "",
       "description": "",
-      "duration": "",
+      "duration": "Aug 2018 - Jul 2019 · 1 yr",
       "employment_type": ""
     },
     {
-      "title": "ROHIT & 237 other connections follow this page",
+      "title": "Senior Talent Acquisition",
+      "company": "",
+      "location": "Bengaluru, Karnataka, India",
+      "start_date": "",
+      "end_date": "",
+      "description": "",
+      "duration": "Aug 2017 - Jul 2018 · 1 yr",
+      "employment_type": ""
+    },
+    {
+      "title": "Consultant",
+      "company": "",
+      "location": "Bengaluru, Karnataka, India",
+      "start_date": "",
+      "end_date": "",
+      "description": "",
+      "duration": "Oct 2016 - Aug 2017 · 11 mos",
+      "employment_type": ""
+    },
+    {
+      "title": "Associate Consultant",
       "company": "",
       "location": "",
       "start_date": "",
       "end_date": "",
-      "description": "",
-      "duration": "",
+      "description": "Greater Bengaluru Area",
+      "duration": "Jul 2015 - Sep 2016 · 1 yr 3 mos",
       "employment_type": ""
     }
   ],
-  "education": [],
+  "education": [
+    {
+      "school": "JAIN College",
+      "degree": "PGDBM, Human Resource & Marketing",
+      "field_of_study": "",
+      "start_date": "",
+      "end_date": "2011 – 2013",
+      "grade": "",
+      "activities": ""
+    },
+    {
+      "school": "PES University",
+      "degree": "Bachelor of Science (B.Sc.), Biotechnology",
+      "field_of_study": "",
+      "start_date": "",
+      "end_date": "",
+      "grade": "",
+      "activities": ""
+    }
+  ],
   "skills": [],
   "recommendations": [],
   "projects": [],
   "honors": [],
   "contact_info": {
-    "email": "",
+    "email": "pavithra@uplers.com",
     "phone": "",
     "twitter": "",
     "website": "",
-    "linkedin": "",
+    "linkedin": "https://www.linkedin.com/in/shellybiswas",
     "has_contact_link": true
   },
   "metadata": {
-    "timestamp": "2026-08-29T12:31:24.276580",
-    "url": "https://www.linkedin.com/in/deepammali/",
+    "timestamp": "2026-08-29T21:09:39.388757",
+    "url": "https://www.linkedin.com/in/shellybiswas/",
     "status": "complete",
     "extracted_fields": [
       "header.name",
       "header.headline",
       "header.location",
       "about",
-      "experience"
+      "contact_info",
+      "experience",
+      "education"
     ],
     "warnings": [],
     "selector_version": "1.0",
-    "duration_ms": 10829
+    "duration_ms": 49002
   }
 }

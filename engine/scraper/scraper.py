@@ -6,10 +6,8 @@ from typing import Optional
 
 from playwright.sync_api import Page
 
-from scraper.auth.credentials import Credentials, AuthenticationError
-from scraper.auth.session import SessionManager
 from scraper.auth.challenges import detect_challenge
-from scraper.browser import BrowserManager, scroll_to_bottom, ViewportDict
+from scraper.browser import BrowserManager, ViewportDict
 from scraper.config import DEFAULT_CONFIG, ScraperConfig
 from scraper.extractors import (
     extract_header,
@@ -26,8 +24,8 @@ from scraper.extractors import (
 from scraper.human_behavior import pre_scrape_behavior
 from scraper.logging_config import get_logger
 from scraper.models import ProfileData, ScrapeResult
-from scraper.rate_limiter import DEFAULT_RATE_LIMITER, RateLimiter
-from scraper.storage import ProfileStorage
+
+from revapi.db import ProfileStorage, make_storage
 
 logger = get_logger("scraper")
 
@@ -44,28 +42,15 @@ class LinkedInScraper:
         self,
         cookie_file: str = "cookies.json",
         config: Optional[ScraperConfig] = None,
-        rate_limiter: Optional[RateLimiter] = None,
-        credentials: Optional[Credentials] = None,
         storage: Optional[ProfileStorage] = None,
+        database_url: Optional[str] = None,
     ):
         self.config = config or DEFAULT_CONFIG
         self.browser_manager = BrowserManager(self.config.browser)
-        self.rate_limiter = rate_limiter or DEFAULT_RATE_LIMITER
-        self.storage = storage or ProfileStorage()
-
-        if credentials:
-            self.session_manager = SessionManager(
-                credentials=credentials,
-                storage_state_path=self.config.auth.storage_state_path,
-                cookie_file=cookie_file,
-                email_selector=self.config.auth.email_selector,
-                password_selector=self.config.auth.password_selector,
-                submit_selector=self.config.auth.submit_selector,
-                remember_selector=self.config.auth.remember_selector,
-                login_timeout=self.config.auth.login_timeout,
-            )
-        else:
-            self.session_manager = None
+        if storage is None:
+            url = database_url or "sqlite:///data/profiles.db"
+            storage = make_storage(url)
+        self.storage = storage
 
     def _clean_url(self, url: str) -> str:
         match = re.search(r"linkedin\.com/in/([^/?]+)", url)
@@ -89,7 +74,6 @@ class LinkedInScraper:
 
         try:
             with self.browser_manager as bm:
-                # Use saved session (storage_state.json) if available, else session_manager, else no auth
                 storage_state_path = Path(self.config.auth.storage_state_path)
                 if storage_state_path.exists():
                     logger.info("context_creating_with_storage_state", path=str(storage_state_path))
@@ -102,15 +86,6 @@ class LinkedInScraper:
                     )
                     from scraper.browser import STEALTH_JS
                     context.add_init_script(STEALTH_JS)
-                elif self.session_manager:
-                    logger.info("session_creating")
-                    context = self.session_manager.get_context(
-                        bm._browser,
-                        user_agent=self.config.browser.user_agent,
-                        viewport=self.config.browser.viewport,
-                        locale=self.config.browser.locale,
-                        timezone_id=self.config.browser.timezone_id,
-                    )
                 else:
                     logger.info("context_creating_no_auth")
                     context = bm.create_context()
@@ -173,23 +148,54 @@ class LinkedInScraper:
                 )
 
                 try:
-                    profile_id = self.storage.save_profile(
-                        profile_data=profile.to_dict(),
-                        url=clean_url,
-                        metadata=profile.metadata.__dict__,
-                    )
-                    logger.info("profile_saved", profile_id=profile_id)
+                    self._save_to_storage(slug, clean_url, profile)
+                    logger.info("profile_saved", slug=slug)
                 except Exception as e:
                     logger.error("profile_save_failed", error=str(e))
 
                 return result
 
-        except AuthenticationError as e:
-            logger.error("auth_error", error=str(e))
-            return self._failed_result(clean_url, "auth_failed", str(e))
         except Exception as e:
             logger.exception("scrape_failed", error=str(e), url=clean_url)
             return self._failed_result(clean_url, "exception", str(e))
+
+    def _save_to_storage(self, slug: str, url: str, profile: ProfileData) -> None:
+        """Persist a scraped `ProfileData` to the new `revapi.db.ProfileStorage`."""
+        from revapi.db import (
+            ProfileExperience, ProfileEducation, ProfileSkill,
+            ProfileRecommendation, ProfileProject, ProfileHonor,
+        )
+
+        header = profile.header.model_dump() if hasattr(profile.header, "model_dump") else dict(profile.header)
+        self.storage.upsert_profile(
+            vanity=slug,
+            canonical_url=url,
+            header=header,
+            about=profile.about or "",
+            connection_count=None,
+            follower_count=None,
+            scrape_status=profile.metadata.status or "ok",
+            scrape_warnings=list(profile.metadata.warnings or []),
+            raw_json=profile.to_dict(),
+        )
+        if profile.experience:
+            self.storage.replace_child_table(slug, ProfileExperience,
+                                             [e.model_dump() if hasattr(e, "model_dump") else dict(e) for e in profile.experience])
+        if profile.education:
+            self.storage.replace_child_table(slug, ProfileEducation,
+                                             [e.model_dump() if hasattr(e, "model_dump") else dict(e) for e in profile.education])
+        if profile.skills:
+            self.storage.replace_child_table(slug, ProfileSkill,
+                                             [s.model_dump() if hasattr(s, "model_dump") else dict(s) for s in profile.skills])
+        if profile.recommendations:
+            self.storage.replace_child_table(slug, ProfileRecommendation,
+                                             [r.model_dump() if hasattr(r, "model_dump") else dict(r) for r in profile.recommendations])
+        if profile.projects:
+            self.storage.replace_child_table(slug, ProfileProject,
+                                             [p.model_dump() if hasattr(p, "model_dump") else dict(p) for p in profile.projects])
+        if profile.honors:
+            self.storage.replace_child_table(slug, ProfileHonor,
+                                             [h.model_dump() if hasattr(h, "model_dump") else dict(h) for h in profile.honors])
 
     def _navigate_to_profile(self, page: Page, url: str) -> bool:
         try:
@@ -202,19 +208,26 @@ class LinkedInScraper:
 
     def _extract_all(self, page: Page, profile: ProfileData) -> None:
         extractors = [
-            ("header", extract_header),
-            ("about", extract_about),
-            ("experience", extract_experience),
-            ("education", extract_education),
-            ("skills", extract_skills),
-            ("recommendations", extract_recommendations),
-            ("projects", extract_projects),
-            ("honors", extract_honors),
-            ("contact_info", extract_contact_info),
-            ("profile_picture", extract_profile_picture),
+            ("header", extract_header, None),
+            ("about", extract_about, None),
+            ("contact_info", extract_contact_info, None),
+            ("profile_picture", extract_profile_picture, None),
+        ]
+        # Sections that are only available on the detail pages in the
+        # new LinkedIn layout. We navigate to each detail page,
+        # extract, and return.
+        detail_page_extractors = [
+            ("experience", extract_experience, "details/experience/"),
+            ("education", extract_education, "details/education/"),
+            ("skills", extract_skills, "details/skills/"),
+            ("projects", extract_projects, "details/projects/"),
+            ("honors", extract_honors, "details/honors/"),
+            ("recommendations", extract_recommendations, "details/recommendations/"),
         ]
 
-        for name, extractor in extractors:
+        base_url = profile.metadata.url or page.url
+
+        for name, extractor, _ in extractors:
             try:
                 start = time.time()
                 extractor(page, profile)
@@ -231,21 +244,53 @@ class LinkedInScraper:
             except Exception as e:
                 logger.error("extraction_failed", section=name, error=str(e))
 
+        for name, extractor, detail_path in detail_page_extractors:
+            if detail_path is None or not base_url:
+                continue
+            try:
+                start = time.time()
+                detail_url = f"{base_url.rstrip('/')}/{detail_path}"
+                # If we're already on this URL, don't re-navigate
+                if not page.url.startswith(detail_url):
+                    page.goto(detail_url, wait_until="domcontentloaded", timeout=self.config.browser.timeout)
+                    page.wait_for_timeout(3000)
+                    # Scroll to trigger lazy loads
+                    for _ in range(3):
+                        page.evaluate("window.scrollBy(0, 600)")
+                        page.wait_for_timeout(700)
+                extractor(page, profile)
+                elapsed_ms = int((time.time() - start) * 1000)
+                fields_found = [
+                    f for f in profile.metadata.extracted_fields if name in f
+                ]
+                logger.debug(
+                    "extraction_completed",
+                    section=name,
+                    fields_found=fields_found,
+                    duration_ms=elapsed_ms,
+                )
+            except Exception as e:
+                logger.error("extraction_failed", section=name, error=str(e))
+
+        # Return to the main profile URL
+        if base_url and not page.url.startswith(base_url.rstrip('/') + '/in/'):
+            try:
+                page.goto(base_url, wait_until="domcontentloaded", timeout=self.config.browser.timeout)
+            except Exception:
+                pass
+
     def _failed_result(self, url: str, reason: str, error: str) -> ScrapeResult:
         slug = self._extract_slug(url)
         try:
-            self.storage.save_profile(
-                profile_data={"header": {}, "about": "", "experience": [], "education": [], "skills": []},
-                url=url,
-                metadata={
-                    "status": "failed",
-                    "error": error,
-                    "failure_reason": reason,
-                    "extracted_fields": [],
-                    "warnings": [],
-                    "duration_ms": 0,
-                    "diagnostics": {},
-                },
+            self.storage.upsert_profile(
+                vanity=slug,
+                canonical_url=url,
+                header={},
+                about="",
+                connection_count=None,
+                follower_count=None,
+                scrape_status="failed",
+                scrape_warnings=[f"{reason}: {error}"],
             )
         except Exception as e:
             logger.error("failed_profile_save_error", error=str(e))

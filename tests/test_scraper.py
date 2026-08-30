@@ -24,10 +24,10 @@ from scraper.extractors import (
     extract_contact_info,
     extract_profile_picture,
 )
-from scraper.human_behavior import human_type, human_scroll
 from scraper.models import ProfileData
 from scraper.rate_limiter import RateLimiter, RateLimitExceeded
-from scraper.storage import ProfileStorage
+
+from revapi.db import make_storage
 
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "profile.html"
@@ -59,7 +59,7 @@ def profile():
 @pytest.fixture
 def storage(tmp_path):
     db_path = tmp_path / "test.db"
-    return ProfileStorage(db_path=db_path)
+    return make_storage(f"sqlite:///{db_path}")
 
 
 class TestURLCleaning:
@@ -194,7 +194,7 @@ class TestProfileDataModel:
 class TestConfig:
     def test_default_config_has_selectors(self):
         assert DEFAULT_CONFIG.selectors is not None
-        assert len(DEFAULT_CONFIG.selectors.header_name) > 0
+        assert len(DEFAULT_CONFIG.selectors.about_section) > 0
 
     def test_default_config_has_browser_config(self):
         assert DEFAULT_CONFIG.browser is not None
@@ -203,10 +203,6 @@ class TestConfig:
     def test_default_config_has_auth_config(self):
         assert DEFAULT_CONFIG.auth is not None
         assert DEFAULT_CONFIG.auth.storage_state_path == "storage_state.json"
-
-    def test_default_config_has_rate_limit(self):
-        assert DEFAULT_CONFIG.rate_limit is not None
-        assert DEFAULT_CONFIG.rate_limit.daily_limit == 50
 
 
 class TestCredentials:
@@ -235,7 +231,7 @@ class TestRateLimiter:
         assert status["requests_today"] == 0
 
     def test_rate_limiter_daily_limit(self):
-        limiter = RateLimiter(daily_limit=2, min_delay=0, max_delay=0)
+        limiter = RateLimiter(daily_limit=2, min_delay_seconds=0, max_delay_seconds=0)
         limiter.wait()
         limiter.wait()
         with pytest.raises(RateLimitExceeded):
@@ -251,27 +247,55 @@ class TestStorage:
             "education": [],
             "skills": [{"name": "Python"}],
         }
-        metadata = {"status": "complete", "extracted_fields": ["header.name"], "warnings": [], "duration_ms": 1000}
+        from revapi.db.schema import ProfileExperience, ProfileSkill
+        storage.upsert_profile(
+            vanity="testuser",
+            canonical_url="https://www.linkedin.com/in/testuser/",
+            header=profile_data["header"],
+            about=profile_data["about"],
+            connection_count=None,
+            follower_count=None,
+            scrape_status="complete",
+            scrape_warnings=[],
+            raw_json=profile_data,
+        )
+        storage.replace_child_table("testuser", ProfileExperience,
+                                     profile_data["experience"])
+        storage.replace_child_table("testuser", ProfileSkill,
+                                     profile_data["skills"])
 
-        profile_id = storage.save_profile(profile_data, "https://www.linkedin.com/in/testuser/", metadata)
-        assert profile_id > 0
-
-        profile = storage.get_profile(slug="testuser")
+        profile = storage.get_stored_profile(vanity="testuser")
         assert profile is not None
         assert profile.name == "Test User"
         assert profile.headline == "Engineer"
 
     def test_search_profiles(self, storage):
-        storage.save_profile(
-            {"header": {"name": "Alice", "headline": "Dev"}, "experience": [{"company": "Google"}], "education": [], "skills": []},
-            "https://www.linkedin.com/in/alice/",
-            {"status": "complete", "extracted_fields": ["header.name"], "warnings": [], "duration_ms": 500},
+        from revapi.db.schema import ProfileExperience
+        storage.upsert_profile(
+            vanity="alice",
+            canonical_url="https://www.linkedin.com/in/alice/",
+            header={"name": "Alice", "headline": "Dev"},
+            about="",
+            connection_count=None,
+            follower_count=None,
+            scrape_status="complete",
+            scrape_warnings=[],
         )
-        storage.save_profile(
-            {"header": {"name": "Bob", "headline": "PM"}, "experience": [{"company": "Meta"}], "education": [], "skills": []},
-            "https://www.linkedin.com/in/bob/",
-            {"status": "complete", "extracted_fields": ["header.name"], "warnings": [], "duration_ms": 500},
+        storage.replace_child_table("alice", ProfileExperience,
+                                     [{"company": "Google", "title": "Eng", "position_order": 0}])
+
+        storage.upsert_profile(
+            vanity="bob",
+            canonical_url="https://www.linkedin.com/in/bob/",
+            header={"name": "Bob", "headline": "PM"},
+            about="",
+            connection_count=None,
+            follower_count=None,
+            scrape_status="complete",
+            scrape_warnings=[],
         )
+        storage.replace_child_table("bob", ProfileExperience,
+                                     [{"company": "Meta", "title": "PM", "position_order": 0}])
 
         results = storage.search_profiles(name="Alice")
         assert len(results) == 1
@@ -282,42 +306,71 @@ class TestStorage:
         assert results[0].name == "Bob"
 
     def test_get_stats(self, storage):
-        storage.save_profile(
-            {"header": {"name": "A"}, "experience": [], "education": [], "skills": []},
-            "https://www.linkedin.com/in/a/",
-            {"status": "complete", "extracted_fields": [], "warnings": [], "duration_ms": 100},
+        storage.upsert_profile(
+            vanity="a",
+            canonical_url="https://www.linkedin.com/in/a/",
+            header={"name": "A"},
+            about="",
+            connection_count=None,
+            follower_count=None,
+            scrape_status="complete",
+            scrape_warnings=[],
         )
-        storage.save_profile(
-            {"header": {"name": "B"}, "experience": [], "education": [], "skills": []},
-            "https://www.linkedin.com/in/b/",
-            {"status": "failed", "error": "test", "extracted_fields": [], "warnings": [], "duration_ms": 100},
+        storage.upsert_profile(
+            vanity="b",
+            canonical_url="https://www.linkedin.com/in/b/",
+            header={"name": "B"},
+            about="",
+            connection_count=None,
+            follower_count=None,
+            scrape_status="failed",
+            scrape_warnings=["test error"],
         )
 
         stats = storage.get_stats()
         assert stats["total_profiles"] == 2
-        assert stats["successful"] == 1
         assert stats["failed"] == 1
 
     def test_delete_profile(self, storage):
-        storage.save_profile(
-            {"header": {"name": "Del"}, "experience": [], "education": [], "skills": []},
-            "https://www.linkedin.com/in/del/",
-            {"status": "complete", "extracted_fields": [], "warnings": [], "duration_ms": 100},
+        storage.upsert_profile(
+            vanity="del",
+            canonical_url="https://www.linkedin.com/in/del/",
+            header={"name": "Del"},
+            about="",
+            connection_count=None,
+            follower_count=None,
+            scrape_status="complete",
+            scrape_warnings=[],
         )
 
-        profile = storage.get_profile(slug="del")
+        profile = storage.get_stored_profile(vanity="del")
         assert profile is not None
 
-        storage.delete_profile(profile.id)
-        assert storage.get_profile(slug="del") is None
+        deleted = storage.delete_profile(vanity="del")
+        assert deleted is True
+        assert storage.get_stored_profile(vanity="del") is None
 
     def test_scrape_history(self, storage):
-        storage.save_profile(
-            {"header": {"name": "Hist"}, "experience": [], "education": [], "skills": []},
-            "https://www.linkedin.com/in/hist/",
-            {"status": "complete", "extracted_fields": [], "warnings": [], "duration_ms": 100},
+        storage.upsert_profile(
+            vanity="hist",
+            canonical_url="https://www.linkedin.com/in/hist/",
+            header={"name": "Hist"},
+            about="",
+            connection_count=None,
+            follower_count=None,
+            scrape_status="complete",
+            scrape_warnings=[],
+        )
+        storage.add_audit(
+            vanity="hist",
+            field="header.name",
+            endpoint="GET /voyager/...",
+            query_id=None,
+            response_status=200,
+            parse_outcome="ok",
+            duration_ms=100,
         )
 
-        history = storage.get_scrape_history()
+        history = storage.get_scrape_history(vanity="hist")
         assert len(history) == 1
         assert history[0]["status"] == "complete"

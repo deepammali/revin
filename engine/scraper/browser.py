@@ -70,7 +70,7 @@ class BrowserManager:
 
     def __enter__(self) -> "BrowserManager":
         self._playwright = sync_playwright().start()
-        self._browser = self._playwright.chromium.launch(headless=self.config.headless)
+        self._browser = self._playwright.chromium.launch(headless=self.config.headless, slow_mo=200)
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):

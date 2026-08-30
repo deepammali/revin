@@ -10,35 +10,37 @@ logger = logging.getLogger(__name__)
 
 
 def extract_about(page: Page, profile: ProfileData) -> None:
-    selectors = DEFAULT_CONFIG.selectors
-
-    about_text = _extract_section_text(page, selectors.about_section, selectors.about_see_more)
+    about_text = _extract_about_text(page)
     if about_text:
         profile.about = about_text.strip()
         profile.mark_field_extracted("about")
 
 
-def _extract_section_text(page: Page, section_selectors: List[str], see_more_selectors: List[str]) -> Optional[str]:
-    for sel in section_selectors:
-        try:
-            sections = page.locator(sel).all()
-            for section in sections:
-                txt = section.inner_text().strip()
-                if txt and len(txt) > 20:
-                    _click_see_more(section, see_more_selectors)
-                    return section.inner_text().strip()
-        except Exception:
-            continue
-    return None
+def _extract_about_text(page: Page) -> Optional[str]:
+    """
+    Find the About section in the new LinkedIn layout.
 
-
-def _click_see_more(section, selectors: List[str]) -> None:
-    for sel in selectors:
-        try:
-            btn = section.locator(sel).first
-            if btn.count() > 0 and btn.is_visible():
-                btn.click()
-                section.page.wait_for_timeout(500)
-                break
-        except Exception:
-            continue
+    The new layout uses a `<section>` with an `<h2>About</h2>` heading.
+    The about text is the section's innerText with the heading stripped.
+    """
+    about_text = page.evaluate("""() => {
+        const sections = document.querySelectorAll('section');
+        for (const s of sections) {
+            const h2 = s.querySelector('h2');
+            if (h2 && h2.textContent && h2.textContent.trim() === 'About') {
+                // The first <p> in the section often has the actual about text,
+                // but if not, fall back to the full section text minus the heading.
+                const ps = s.querySelectorAll('p');
+                if (ps.length > 0) {
+                    return ps[0].textContent.trim();
+                }
+                // Fall back to all text minus the h2.
+                const clone = s.cloneNode(true);
+                const h2clone = clone.querySelector('h2');
+                if (h2clone) h2clone.remove();
+                return clone.textContent.trim();
+            }
+        }
+        return null;
+    }""")
+    return about_text

@@ -1,5 +1,4 @@
 import json
-import os
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -11,39 +10,48 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from scraper.auth.credentials import Credentials, AuthenticationError
 from scraper.config import ScraperConfig
 from scraper.logging_config import setup_logging, get_logger
-from scraper.scraper import LinkedInScraper
-from scraper.storage import ProfileStorage
+from scraper.scraper_v2 import HybridLinkedInScraper
+
+from revapi.db import make_storage
+from revapi.api import QueryIdRegistry
 
 logger = get_logger("web")
 
 setup_logging(level="INFO", json_output=False)
 
-storage = ProfileStorage()
+# Single shared storage + queryId registry for the whole web app.
+storage = make_storage("sqlite:///data/profiles.db")
+db_query_id_registry = storage.make_query_id_registry()
+query_id_registry = QueryIdRegistry(db_query_id_registry)
+query_id_registry.load()
+
 scraper_lock = threading.Lock()
 active_scrapes: Dict[str, Dict[str, Any]] = {}
 
 
 class ScrapeRequest(BaseModel):
     url: str
-    use_credentials: bool = False
     cookie_file: str = "cookies.json"
 
 
 class ScrapeResponse(BaseModel):
     status: str
-    profile_id: Optional[int] = None
+    profile_id: Optional[str] = None
     message: str
     job_id: Optional[str] = None
 
 
 class ProfileResponse(BaseModel):
-    id: int
+    id: str
     profile_url: str
     slug: str
-    header: Dict[str, str]
+    name: str = ""
+    headline: str = ""
+    location: str = ""
+    profile_picture_url: str = ""
+    header: Dict[str, str] = {}
     about: str
     experience: List[Dict[str, Any]]
     education: List[Dict[str, Any]]
@@ -61,7 +69,7 @@ class ProfileResponse(BaseModel):
 
 
 class ProfileSummary(BaseModel):
-    id: int
+    id: str
     slug: str
     name: str
     headline: str
@@ -80,7 +88,7 @@ class StatsResponse(BaseModel):
 
 class HistoryEntry(BaseModel):
     id: int
-    profile_id: Optional[int]
+    profile_id: Optional[str] = None
     profile_url: str
     status: str
     error: Optional[str]
@@ -98,7 +106,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="LinkedIn Scraper Dashboard",
     description="Web interface for LinkedIn profile scraping",
-    version="1.0.0",
+    version="3.0.0",
     lifespan=lifespan,
 )
 
@@ -145,20 +153,20 @@ def list_profiles(
     ]
 
 
-@app.get("/api/profiles/{profile_id}", response_model=ProfileResponse)
-def get_profile(profile_id: int):
-    profile = storage.get_profile(profile_id=profile_id)
+@app.get("/api/profiles/{vanity}", response_model=ProfileResponse)
+def get_profile(vanity: str):
+    profile = storage.get_stored_profile(vanity=vanity)
     if not profile:
         raise HTTPException(status_code=404, detail="Profile not found")
     return ProfileResponse(**profile.to_dict())
 
 
-@app.delete("/api/profiles/{profile_id}")
-def delete_profile(profile_id: int):
-    deleted = storage.delete_profile(profile_id)
+@app.delete("/api/profiles/{vanity}")
+def delete_profile(vanity: str):
+    deleted = storage.delete_profile(vanity)
     if not deleted:
         raise HTTPException(status_code=404, detail="Profile not found")
-    return {"status": "deleted", "profile_id": profile_id}
+    return {"status": "deleted", "vanity": vanity}
 
 
 @app.post("/api/scrape", response_model=ScrapeResponse)
@@ -175,24 +183,15 @@ def start_scrape(request: ScrapeRequest):
 
     def _run_scrape():
         try:
-            credentials = None
-            if request.use_credentials:
-                try:
-                    credentials = Credentials.from_env()
-                except AuthenticationError as e:
-                    active_scrapes[job_id]["status"] = "failed"
-                    active_scrapes[job_id]["error"] = str(e)
-                    return
-
             config = ScraperConfig()
             config.auth.cookie_file = request.cookie_file
 
             with scraper_lock:
-                scraper = LinkedInScraper(
+                scraper = HybridLinkedInScraper(
                     cookie_file=request.cookie_file,
                     config=config,
-                    credentials=credentials,
                     storage=storage,
+                    query_id_registry=query_id_registry,
                 )
                 result = scraper.scrape_profile(request.url)
 
@@ -226,9 +225,9 @@ def get_scrape_status(job_id: str):
 @app.get("/api/history", response_model=List[HistoryEntry])
 def get_history(
     limit: int = Query(50, ge=1, le=500),
-    profile_id: Optional[int] = None,
+    vanity: Optional[str] = Query(None, description="Filter by profile vanity"),
 ):
-    history = storage.get_scrape_history(profile_id=profile_id, limit=limit)
+    history = storage.get_scrape_history(vanity=vanity, limit=limit)
     return [
         HistoryEntry(
             id=h["id"],

@@ -1,52 +1,79 @@
 import logging
 import re
-from typing import List, Optional
+from typing import List
 
 from playwright.sync_api import Page
 
-from ..config import DEFAULT_CONFIG
 from ..models import ProfileData, SkillItem
 
 logger = logging.getLogger(__name__)
 
 
 def extract_skills(page: Page, profile: ProfileData) -> None:
-    selectors = DEFAULT_CONFIG.selectors
+    items = _extract_from_lazycolumn(page) or _extract_from_main_section(page)
 
-    _try_jsonld_skills(page, profile)
+    for name in items:
+        if name and len(name) < 60:
+            skill = SkillItem(name=name)
+            profile.skills.append(skill)
 
-    items = _find_skill_items(page, selectors)
-    for item in items:
-        try:
-            txt = item.inner_text().strip()
-            if txt and len(txt) < 50:
-                skill = SkillItem(name=txt)
-                profile.skills.append(skill)
-                profile.mark_field_extracted("skills")
-        except Exception:
-            continue
+    if profile.skills:
+        profile.mark_field_extracted("skills")
 
 
-def _find_skill_items(page: Page, selectors) -> List:
-    for sel in selectors.skills_items:
-        try:
-            items = page.locator(sel).all()
-            if items:
-                return items
-        except Exception:
-            continue
-    return []
-
-
-def _try_jsonld_skills(page: Page, profile: ProfileData) -> None:
+def _extract_from_lazycolumn(page: Page) -> list[str]:
+    """
+    Skills on the detail page are in a `[componentkey*="SkillsDetailsSection"]`
+    div. Each skill is in a span with class containing `_4d2a8c71`.
+    """
     try:
-        content = page.content()
-        m = re.search(r'"knowsLanguage"\s*:\s*\[(.*?)\]', content, re.S)
-        if m and m.group(1).strip():
-            langs = re.findall(r'"name"\s*:\s*"([^"]+)"', m.group(1))
-            for lang in langs:
-                skill = SkillItem(name=lang)
-                profile.skills.append(skill)
-                profile.mark_field_extracted("skills")
+        return page.evaluate("""() => {
+            const target = document.querySelector('[componentkey*=\"SkillsDetailsSection\"]');
+            if (!target) return [];
+            const spans = target.querySelectorAll('span[class*=\"_4d2a8c71\"]');
+            const out = [];
+            for (const s of spans) {
+                const t = s.textContent?.trim() || '';
+                if (t && t.length > 1 && t.length < 60) {
+                    out.push(t);
+                }
+            }
+            return out;
+        }""") or []
     except Exception:
-        pass
+        return []
+
+
+def _extract_from_main_section(page: Page) -> list[str]:
+    """
+    Skills on the main profile page are in a section with h2 "Skills".
+    Each skill name is in a span.
+    """
+    try:
+        return page.evaluate("""() => {
+            const sections = document.querySelectorAll('section');
+            for (const s of sections) {
+                const h2 = s.querySelector('h2');
+                if (h2 && h2.textContent && h2.textContent.trim() === 'Skills') {
+                    // Get all spans and find the ones that look like skill names
+                    const spans = s.querySelectorAll('span');
+                    const out = [];
+                    const seen = new Set();
+                    for (const sp of spans) {
+                        const t = sp.textContent?.trim() || '';
+                        // Filter: skill names are short, no special chars
+                        if (t && t.length > 1 && t.length < 60 && !seen.has(t) && !t.includes('·')) {
+                            // Heuristic: skill names are not too long and look like real words
+                            if (/^[A-Z]/.test(t) || /[A-Za-z]{3,}/.test(t)) {
+                                out.push(t);
+                                seen.add(t);
+                            }
+                        }
+                    }
+                    if (out.length > 0) return out.slice(0, 50);
+                }
+            }
+            return [];
+        }""") or []
+    except Exception:
+        return []
