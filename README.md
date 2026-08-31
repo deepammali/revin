@@ -1,15 +1,15 @@
 # revin — LinkedIn Profile Scraper
 
-A minimal web app that fetches a LinkedIn profile and returns the data as JSON.
+A minimal webapp for fetching LinkedIn profile data. Two entry points: a CLI (`server.py`) and a FastAPI server (`web.py`).
 
 ## What it does
 
-1. Opens the profile URL in a headless Chrome (via Playwright)
+1. Opens the profile URL in headless Chrome (via Playwright)
 2. Captures the rendered HTML and the GraphQL/SDUI response bodies
 3. Parses them into a `ProfileData` structure
 4. Returns the data as JSON
 
-The server preserves the browser's internal state (cookies, CSRF token, page-instance tracking ID) so it can make the same calls a real browser would.
+The browser preserves its own internal state (CSRF token, page-instance tracking ID, session cookies), so the API calls we make are identical to what a real user browser would make.
 
 ## Setup
 
@@ -20,30 +20,57 @@ playwright install chromium
 
 ## Auth
 
-You need a valid LinkedIn session. Two options:
+There are two ways to authenticate:
 
-1. **`storage_state.json`** (preferred — Playwright's full state).
-   Export from a Playwright session that has already logged in.
-2. **`cookies.json`** — EditThisCookie export. The `li_at` cookie must be valid.
+### Option 1: Log in with credentials (recommended)
 
-Place the auth file at the project root.
+1. Copy `.env.example` to `.env` and fill in your credentials:
+   ```
+   LINKEDIN_EMAIL=you@example.com
+   LINKEDIN_PASSWORD=yourpassword
+   # Optional, for 2FA accounts:
+   # LINKEDIN_TOTP_SECRET=JBSWY3DPEHPK3PXP
+   ```
+2. Run the login command:
+   ```bash
+   python server.py login
+   ```
+   By default this runs headless. Use `--headful` if you need to solve a captcha or 2FA challenge manually.
+
+   This will:
+   - Open LinkedIn in a real browser
+   - Fill in your email + password
+   - Submit, optionally fill the 2FA TOTP code if `LINKEDIN_TOTP_SECRET` is set
+   - Wait for the post-login redirect
+   - Save the browser storage state to `storage_state.json`
+
+3. Now `fetch` works:
+   ```bash
+   python server.py fetch deepammali
+   ```
+
+### Option 2: Manual `storage_state.json`
+
+If you already have a `storage_state.json` (e.g. exported from another Playwright session), just place it at the project root. The CLI will use it automatically.
+
+The session in `storage_state.json` will expire after some time. When it does, `fetch` returns an error and you need to run `python server.py login` again.
 
 ## Run
 
 ### CLI
 
 ```bash
-python server.py <vanity>
+# Fetch a profile
+python server.py fetch <vanity>
 # e.g.
-python server.py deepammali
-```
+python server.py fetch deepammali
 
-Or use it as a library:
+# Login (uses .env credentials)
+python server.py login
 
-```python
-from server import fetch_profile
-data = fetch_profile("deepammali")
-print(data)
+# Both support --headful for debugging
+python server.py login --headful
+python server.py fetch deepammali --headful
 ```
 
 ### Web server
@@ -55,11 +82,11 @@ curl http://localhost:8000/profile/deepammali | python -m json.tool
 ```
 
 The FastAPI server exposes:
-
 - `GET /profile/{vanity}` — returns the full profile as JSON
 - `GET /docs` — OpenAPI/Swagger UI
+- `GET /openapi.json` — raw OpenAPI schema
 
-## What it returns
+## What the JSON looks like
 
 ```json
 {
@@ -86,37 +113,36 @@ The FastAPI server exposes:
 }
 ```
 
-## Architecture
+If the session is expired, you'll get `_error: Session expired — please run ... login`:
 
-```
-GET /profile/{vanity}
-       ↓
-LinkedInBrowser.fetch(vanity)
-       ↓
-1. Open page in headless Playwright
-2. Wait for SDUI hydration
-3. Scroll to trigger lazy loads
-4. Visit /details/{section}/ for each section
-5. Parse the rendered DOM with regex (and HTML section extraction)
-6. Build ProfileData and return as JSON
+```json
+{
+  "vanity": "deepammali",
+  "header": {...},
+  "experience": [],
+  "_error": "Session expired — please run `python server.py login` to refresh storage_state.json"
+}
 ```
 
 ## File layout
 
 ```
 .
-├── linkedin_client.py   # (legacy) raw HTTP + GraphQL client
-├── server.py            # main entry point: capture + parse + return
-├── web.py               # FastAPI wrapper
-├── linkedin_client.py
-├── requirements.txt
-├── storage_state.json    # YOUR auth (gitignored)
-├── cookies.json          # YOUR auth alternative (gitignored)
-└── README.md
+├── auth.py            # Login flow: fills email + password + (optional) TOTP, saves storage_state
+├── browser.py         # LinkedInBrowser + capture/parse logic
+├── server.py          # CLI: `python server.py {fetch,login} ...`
+├── web.py             # FastAPI server: `python web.py` (GET /profile/{vanity})
+├── requirements.txt  # playwright, fastapi, uvicorn
+├── .env.example       # template for LINKEDIN_EMAIL / LINKEDIN_PASSWORD / LINKEDIN_TOTP_SECRET
+├── storage_state.json # YOUR auth (gitignored: do not commit)
+├── cookies.json       # YOUR auth alternative (gitignored: do not commit)
+├── README.md
+└── .gitignore
 ```
 
 ## Limitations
 
-- The session must be fresh (LinkedIn may challenge stale sessions)
 - Skills/projects/honors parsing depends on the LinkedIn DOM structure, which can change
-- Only fields the page makes available are extracted; no SLM fallback
+- Contact info is rarely populated (LinkedIn's privacy defaults)
+- Some fields (connection_count, follower_count) require a successful GraphQL response, which depends on the session being valid
+- The auth flow is brittle if LinkedIn adds new captcha/verification steps; check `auth.py` if login fails
