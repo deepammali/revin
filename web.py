@@ -5,7 +5,9 @@ Single endpoint: GET /profile/{vanity}
 Returns: full profile data as JSON
 """
 
+import base64
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -16,6 +18,12 @@ logging.basicConfig(
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# Decode storage state from env var on startup (for Render.com deployment)
+if os.environ.get("STORAGE_STATE_B64"):
+    with open("storage_state.json", "wb") as f:
+        f.write(base64.b64decode(os.environ["STORAGE_STATE_B64"]))
+    logging.getLogger(__name__).info("Decoded STORAGE_STATE_B64 -> storage_state.json")
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
