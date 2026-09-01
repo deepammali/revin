@@ -1,0 +1,10 @@
+.git
+__pycache__
+*.pyc
+.env
+storage_state.json
+cookies.json
+*.md
+.gitignore
+deploy.sh
+nginx/
