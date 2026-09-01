@@ -25,12 +25,12 @@ python -m uvicorn web:app --host 127.0.0.1 --port "$PORT" &
 APP_PID=$!
 sleep 2
 
-# Start cloudflare tunnel
-echo "[2/2] Starting Cloudflare tunnel..."
+# Start cloudflare named tunnel
+echo "[2/2] Starting Cloudflare tunnel (revin.deepammali.xyz)..."
 echo ""
-echo "=== Your public URL will appear below ==="
+echo "=== Your API is live at: https://revin.deepammali.xyz ==="
 echo ""
-cloudflared tunnel --url "http://127.0.0.1:$PORT" &
+cloudflared tunnel run revin &
 TUNNEL_PID=$!
 
 # Cleanup on exit
