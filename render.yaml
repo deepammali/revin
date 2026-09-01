@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: revin
+    runtime: image
+    image:
+      url: .
+    envVars:
+      - key: LINKEDIN_EMAIL
+        sync: false
+      - key: LINKEDIN_PASSWORD
+        sync: false
+      - key: LINKEDIN_TOTP_SECRET
+        sync: false
+        optional: true
+    healthCheckPath: /

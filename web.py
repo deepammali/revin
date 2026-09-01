@@ -30,10 +30,13 @@ app = FastAPI(
 )
 
 
+@app.get("/")
+def health():
+    return {"status": "ok"}
+
+
 @app.get("/profile/{vanity}")
 def get_profile(vanity: str, headless: bool = True):
-    if vanity != "deepammali":
-        return JSONResponse(content="400: Bad Request")
     """Fetch a LinkedIn profile by vanity name and return the data as JSON."""
     b = LinkedInBrowser(headless=headless)
     result = b.fetch(vanity)
