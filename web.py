@@ -5,8 +5,15 @@ Single endpoint: GET /profile/{vanity}
 Returns: full profile data as JSON
 """
 
+import logging
 import sys
 from pathlib import Path
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(levelname)s %(name)s: %(message)s",
+    stream=sys.stderr,
+)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 

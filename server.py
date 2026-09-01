@@ -9,9 +9,16 @@ Usage:
 
 from __future__ import annotations
 
+import logging
 import sys
 import json
 from pathlib import Path
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(levelname)s %(name)s: %(message)s",
+    stream=sys.stderr,
+)
 
 # Make the package importable when running as `python server.py`.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -56,7 +63,7 @@ def main() -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     p_fetch = sub.add_parser("fetch", help="Fetch a profile by vanity name")
-    p_fetch.add_argument("vanity", help="The vanity name, e.g. 'deepammali'")
+    p_fetch.add_argument("vanity", help="The vanity name, e.g. 'example'")
     p_fetch.set_defaults(func=cmd_fetch)
 
     p_login = sub.add_parser("login", help="Log in via .env credentials and save storage_state.json")
